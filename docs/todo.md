@@ -99,7 +99,8 @@
 - [x] Scramble · Gemini 4 Neon: break-glass engine (both users, no fallback, compacts at 200K, effort default Medium), added to OpenRouter's "Pitwall approved models" guardrail; tested through Pitwall (plain + web search); dashboard gauges now read "Slipstream + Scramble"; OpenRouter card shows this week's spend per model and the total (2026-12-19)
 - [ ] Optional: head-to-head of Gemini 4 Neon vs Gemini Pro Latest on 3–5 real hard questions (under $1) before settling Scramble's model
 - [x] New chats: Redline when available, else Slipstream, never Scramble (both users; Isanne's personal Slipstream default removed) (2026-12-19)
-- [ ] Open WebUI 0.14.1 → 0.14.3 (both releases carry security fixes). Before upgrading: snapshot; plan for both users signing in again (browser sessions move to cookies); set the Workspace machine's new "Open WebUI Access" explicitly (0.14.2 turns it off where unset); check Tailscale Serve forwards the HTTPS scheme (new browser session binding); retest chats, tools, Shakedown, documents and the health agent
+- [x] Open WebUI upgraded 0.14.1 → 0.14.3 (2026-12-19): snapshot first, one clean migration, ~75 s down; full regression test passed (docs/decisions.md). Both users sign in again once (browser and phone)
+- [ ] After a quiet week: remove the rollback snapshot `/srv/pitwall/data/open-webui.pre-0.14.3-20261219` (1.3 GB) and the old `open-webui:v0.14.1` image
 - [x] Repo in git and on GitHub: private DaanvS151/pitwall, one-off push (no automatic sync, owner's choice) (2026-12-19)
 - [x] Alert at 95% of OpenRouter's budget (percentage of whatever limit is set; pitwall-health, every 5 min) (2026-12-19)
 - [ ] Watch the health agent's first week of daily runs; silence repeat noise in `health-agent-rules.md`

@@ -4,7 +4,7 @@
 
 | Piece | Host | Address |
 | --- | --- | --- |
-| Open WebUI v0.14.1 | pitwall (Oracle A1) `/srv/pitwall` | <https://pitwall.tailbd2723.ts.net> (tailnet only, Tailscale Serve → 127.0.0.1:8080) |
+| Open WebUI v0.14.3 (since 2026-12-19) | pitwall (Oracle A1) `/srv/pitwall` | <https://pitwall.tailbd2723.ts.net> (tailnet only, Tailscale Serve → 127.0.0.1:8080) |
 | Local inference | WORKSTATION, Strata (since 2026-12-18; Unsloth Studio still installed, not running) | <http://workstation.tailbd2723.ts.net:8888/v1> (Tailscale Serve TCP → 127.0.0.1:8888), key `pitwall` (prefix c4d457cf; Strata accepts it and Pi's `pi-remote` key) |
 | Cloud inference | OpenRouter, workspace `pitwall` | <https://openrouter.ai/api/v1> (Slipstream, Scramble, image generation, the health agent's fallback) |
 | Workspace (documents, graphics, OCR) | pitwall, compose `open-terminal` (locally built image, own 40 GB volume, egress firewall) | attached to every engine as the `workspace` machine |

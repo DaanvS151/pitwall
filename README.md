@@ -1,6 +1,6 @@
 # Pitwall
 
-Personal, self-hosted AI platform on Open WebUI (v0.14.1), private over Tailscale. The UI and data run on an
+Personal, self-hosted AI platform on Open WebUI (v0.14.3), private over Tailscale. The UI and data run on an
 always-free Oracle ARM VM (`pitwall`), local inference on WORKSTATION (Strata), and cloud models come through
 OpenRouter. Two users: the owner and Isanne (whose Pitwall goes by "PowWow").
 
