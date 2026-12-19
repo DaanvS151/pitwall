@@ -7,7 +7,8 @@ crash and GPU alerts, check-stack) are separate and unchanged; this is the judge
 
 ## The chain
 1. **Engine:** Redline when WORKSTATION is already awake and Strata isn't busy with a chat (`/health`, then `/status`:
-   `busy`/`queued`), otherwise Slipstream (OpenRouter: Ember, then the Open WebUI fallbacks). It never wakes
+   `busy`/`queued`), otherwise Slipstream (OpenRouter: Ember, with Slipstream's OpenRouter-side fallbacks DeepSeek V4.1 Flash, then
+   Qwen4; spend counts against the $2.50 weekly budget). It never wakes
    WORKSTATION; if Redline fails mid-run, Slipstream takes over.
 2. **Evidence by fixed steps** (no model): Shakedown's `server_overview`, `policy_audit`, `download_queue` (includes
    "imported in the last 24 h, and whether Plex shows it"), `relay_status`, failed `requests`, and `logs_search`

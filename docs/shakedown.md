@@ -1,7 +1,7 @@
 # Shakedown — the MEDIASERVER operator
 
 Shakedown answers questions about the media server and makes small, approved fixes. In Pitwall it is a
-**tool you switch on per chat** (the composer's + menu, off by default) with either engine, for both users
+**tool you switch on per chat** (the composer's + menu, off by default) with any of the three engines, for both users
 (since 2026-12-17; before that it was two separate models). The tools and their instructions
 (`shakedown/shakedown/instructions.md`, sent at MCP initialize) come from the Shakedown MCP server on
 MEDIASERVER, so Open WebUI adds the instructions only to chats where Shakedown is on.
@@ -118,7 +118,7 @@ first message of a chat (or after a cache miss on Redline) and fewer, clearer to
 
 ## Tested (2026-12-19: curation, suggestions, owner routing)
 - MCP level, against the live server: owner id → 28 tools incl. `delete_media_file`; Isanne's id and no header →
-  27, `delete_media_file` = "Unknown tool". `policy_audit` ids; `ops_notes` "remove delete unmonitor" finds the new
+  27 (counts before the same-day merge of four tools into two; now 27 and 26), `delete_media_file` = "Unknown tool". `policy_audit` ids; `ops_notes` "remove delete unmonitor" finds the new
   pipeline.md section; `unmonitor_titles` and `delete_media_file` plans, skips and declines (dialogs showed the
   exact items, ids, file, recycle bin; nothing changed, both logged "not approved"); `suggest_media` refuses
   without / with fake sources and sorts real candidates correctly.

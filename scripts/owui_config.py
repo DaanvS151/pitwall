@@ -37,7 +37,7 @@ OR_QWEN = "qwen/qwen4-35b-a3b"
 OR_NEON = "google/gemini-4-neon"   # Scramble: the break-glass engine (pinned, not ~google/gemini-neon-latest)
 
 CONNECTIONS = [
-    {   # WORKSTATION: Strata (deploy/workstation/strata-redline.ps1), or Unsloth Studio as the fallback; both serve
+    {   # WORKSTATION: Strata (deploy/workstation/strata-redline.ps1); Unsloth Studio is installed, not running. Both serve
         # the same model name and keys on :8888. No allowlist: whatever model is offered shows up (model-agnostic).
         "url": WORKSTATION,
         "key": None,  # keep the stored key
@@ -210,7 +210,7 @@ MODEL_ORDER = [LOCAL, OR_MUSE, OR_NEON]
 # Structure (decided with the user 2026-12-17): the model picker holds the engines only (Redline, Slipstream, and
 # since 2026-12-19 Scramble, the break-glass engine).
 # Everything else is something general chat can do:
-#   - files and graphics: the Workspace machine below is attached to both engines by default (meta.machineId);
+#   - files and graphics: the Workspace machine below is attached to every engine by default (meta.machineId);
 #     its know-how lives in the machine's own system prompt (deploy/pitwall/open-terminal/config.toml "info").
 #   - Shakedown (MEDIASERVER): a tool switched on per chat from the composer's + menu, off by default. Its
 #     instructions come from the MCP server itself (shakedown/shakedown/instructions.md), so Open WebUI adds them

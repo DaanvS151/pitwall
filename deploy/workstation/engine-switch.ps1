@@ -3,7 +3,7 @@
 #   engine-switch.ps1 -Status                      what is running (engines, port 8888, tasks, VRAM)
 #   engine-switch.ps1 -Use strata                  Redline's engine (production since 2026-12-18): stop Unsloth Studio
 #                                                  completely, then start Strata on :8888 (strata-redline.ps1)
-#   engine-switch.ps1 -Use unsloth                 fallback: stop Strata completely, then start Unsloth Studio on :8888
+#   engine-switch.ps1 -Use unsloth                 by hand only: stop Strata completely, then start Unsloth Studio on :8888
 #                                                  (until the next login, when the Strata logon task starts again)
 #   engine-switch.ps1 -Use strata-test [-Env ...]  stop both, then a Strata test server on :8899 (strata-run.ps1)
 #   engine-switch.ps1 -Use none                    stop both

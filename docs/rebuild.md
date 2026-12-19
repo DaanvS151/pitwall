@@ -9,7 +9,7 @@ logins for Oracle Cloud and Tailscale.
 
 | Layer | Defined in | Drift check |
 | --- | --- | --- |
-| Oracle: VM, subnet + security list, dashboard identity, $1 budget alert | `infra/oracle/` (`pitwall.env` holds every ID) | `bash infra/oracle/verify-oracle.sh` (after an Oracle login) |
+| Oracle: VM, subnet + security list, dashboard identity, $1 budget alert | `infra/oracle/` (`pitwall.env` holds every ID) | `bash infra/oracle/verify-oracle.sh` (after an Oracle login; never run yet) |
 | Host: packages, accounts, services, timers, firewall, Workspace volume, Tailscale Serve, dashboard | `infra/pitwall/bootstrap.sh` + `deploy/pitwall/`, `dashboard/` | `sudo bash infra/pitwall/bootstrap.sh --check` on pitwall |
 | Data + secrets: chats, users, settings, Workspace files and brand kits, keys | nightly backup (`docs/backups.md`) | restore-tested 2026-12-18 |
 | Open WebUI settings (connections, models, tools, prompts, images) | inside the backup's database; `scripts/owui_config.py` re-applies them | `python -I scripts/owui_config.py --dry-run` |
@@ -29,8 +29,8 @@ logins for Oracle Cloud and Tailscale.
    hour; A1 capacity in Johannesburg can be scarce). Note the new instance OCID.
 4. **Dashboard identity:** `bash infra/oracle/identity-and-budget.sh <new instance OCID>` (re-points the dynamic group;
    recreates the policy/budget only if they're gone).
-5. **Tailscale settings for the new machine:** disable key expiry (admin console), and share it with Isanne again
-   (node shares are per machine).
+5. **Tailscale:** nothing more. The tag from step 2 stops key expiry, and Isanne's phone is a tailnet device of its
+   own (no machine share).
 6. **SSH host key changed:** on DAAN_CANVAS `ssh-keygen -R pitwall` (and the tailnet name); on MEDIASERVER remove the
    old `pitwall.tailbd2723.ts.net` line from `C:\Users\MEDIASERVER\.ssh\known_hosts`, then accept the new key once
    (`sftp -i C:\Users\MEDIASERVER\.ssh\pitwall-backup pitbackup@pitwall.tailbd2723.ts.net`, `bye`).
@@ -44,14 +44,15 @@ logins for Oracle Cloud and Tailscale.
    (the private key goes through a pipe and is never written to the VM's disk)
 8. **Install + restore:** `ssh pitwall 'sudo bash ~/pitwall/infra/pitwall/bootstrap.sh --restore /root/restore'`.
    It installs packages, the backup account, stack files, secrets, the 40 GB Workspace volume, data, host services
-   (backup, health alerts, Workspace firewall, dashboard), Tailscale Serve (443 → Open WebUI, 8443 → dashboard), then
+   (backup; health alerts incl. the OpenRouter budget alert; mediaserver-watch; the daily health agent and its venv;
+   Workspace firewall; dashboard; automatic security updates with the 02:00 UTC reboot window), Tailscale Serve (443 → Open WebUI, 8443 → dashboard), then
    builds and starts the containers.
 9. **Check:**
    - `sudo bash ~/pitwall/infra/pitwall/bootstrap.sh --check` → `NO DRIFT`
    - `sudo pitwall-health --status` → all ok; `sudo pitwall-health --test` → a phone notification
-   - `bash infra/oracle/verify-oracle.sh` → `NO DRIFT`
+   - `bash infra/oracle/verify-oracle.sh` → `NO DRIFT` (never run yet; needs the Oracle login)
    - `python -I scripts/owui_config.py --dry-run` → nothing to change; open <https://pitwall.tailbd2723.ts.net> and chat
-     with both engines; open a Workspace file from an old chat.
+     with each engine (Redline if WORKSTATION is on; one short Scramble question); open a Workspace file from an old chat.
 10. **Clean up:** `ssh pitwall 'sudo rm -rf /root/restore /tmp/*.tar.gz.age'`.
 
 ## Not covered here

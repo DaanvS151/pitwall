@@ -2,6 +2,18 @@
 
 Newest first. Each: what, why, consequences.
 
+## 2026-12-19 (repo on GitHub, budget alert, docs brought up to date)
+
+- **The repo is in git and on GitHub:** private `DaanvS151/pitwall` (user: "initialize git and push this to my private github like the media stack … We don't need automatic pushing or anything just sync to remote once now").
+  - Before the first commit, a scan found no secrets outside `.secrets/` (git-ignored). The OCR test PDF contains only invented data.
+  - `.gitattributes` keeps LF line endings, so the Linux scripts stay runnable from a Windows checkout.
+  - Commits use the machine identity `DAAN_CANVAS`, like the media stack's `MEDIASERVER`, so the work email stays out.
+  - The laptop has no GitHub sign-in. The push went through a one-off task on MEDIASERVER that used the media stack's existing GitHub sign-in (no new access granted); the task and its files were removed afterwards. Pushing from the laptop later needs a one-time GitHub sign-in there.
+- **Alert at 95% of the OpenRouter budget** (user: "Make it percentage based so that it still works when we raise the spend limit later"). It lives in `pitwall-health`, which runs every 5 minutes, and reads OpenRouter's binding budget (now the $2.50 weekly one) as a percentage of whatever limit OpenRouter reports. It alerts once, reminds every 12 hours, and says "resolved" after the reset. A failed lookup sends nothing and keeps the last state. Tested in status mode at a lowered threshold; nothing was sent.
+- **Open WebUI 0.14.3 reviewed, not installed** (user: "Tell me what changes in 0.14.3 before we decide"). Both 0.14.2 and 0.14.3 carry security fixes. The upgrade points that matter here are in `docs/todo.md`.
+- **Docs brought up to date with the product.** A full audit was followed by a rewritten README and `deferred.md`, and patches to `todo.md`, `deployment.md`, `inventory.md`, `rebuild.md`, `shakedown.md`, `health-agent.md`, `workstation-engine.md` and the dashboard README. Code comments no longer call Unsloth Studio a fallback.
+- **Kept open by the owner:** the Oracle checks, and the four product gaps (documents for Isanne's real work, deep research, voice, a knowledge base with RAG experiments), all in `deferred.md`. Drift check after all of today's deploys: NO DRIFT.
+
 ## 2026-12-19 (new-chat default: Redline, else Slipstream)
 
 - **New chats open on Redline when it's available, otherwise Slipstream, and never on Scramble, for both users** (user: "default new chat model to redline when available and slipstream when not. Never default to scramble. Same defaults for me").

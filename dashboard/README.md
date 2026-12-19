@@ -1,6 +1,6 @@
 # Pitwall dash
 
-A small, read-only dashboard on pitwall. The top panel is **money gates**: every way Oracle, OpenRouter or Exa could start costing money, against its free allowance, with a warning before it's crossed. Below that is a **usage** panel. Two pages:
+A small, read-only dashboard on pitwall. The top panel is **money gates**: every way Oracle, OpenRouter, Exa or Keenable could start costing money (free allowances, OpenRouter's $2.50 weekly budget and prepaid credit), with a warning before it's crossed. Below that is a **usage** panel. Two pages:
 
 - `https://pitwall.tailbd2723.ts.net:8443/`: the dashboard.
 - `https://pitwall.tailbd2723.ts.net:8443/wake`: one button that wakes WORKSTATION (via Shakedown on MEDIASERVER). Add it to a phone's home screen.
@@ -11,12 +11,15 @@ Plan, limits and sources: [`../docs/dashboard-plan.md`](../docs/dashboard-plan.m
 
 The page answers, in order: **is anything wrong / about to cost money / running out early?**
 1. **Verdict**: one line ("All clear" or what needs attention, with dates) + the next resets.
-2. **Running out**: Exa and Slipstream (OpenRouter) as fuel tanks: what's left, a meter with a hatched
+2. **Running out**: web search (Exa, then Keenable) and OpenRouter ("Slipstream + Scramble": this week against the
+   $2.50 budget, with month-target and credit sub-meters) as fuel tanks: what's left, a meter with a hatched
    projection to the period end, and "lasts the month" or "runs out around <date>" from the recent pace
    (last 7 days of actual use, not the calendar fraction).
 3. **Free-tier guardrails**: Oracle limits as a quiet meter list; rows that are fine are dimmed, problems sort to the top.
 4. **Systems**: chips that only turn amber/red when something is off.
-5. **Usage**: one headline + 14-day sparkline per vendor; full detail behind "more".
+5. **Usage**: one headline + 14-day sparkline per vendor; full detail behind "more". The OpenRouter card leads with
+   this week's spend against the budget and a per-model table for the week (OpenRouter's figures for finished UTC
+   days, plus today so far), with today / month / all-time / credit badges.
 `/wake` is an engine-start panel: hold START, rev to the redline, it fires the wake; the needle sweeps when
 Redline comes online. Logos: Simple Icons (Oracle, OpenRouter, CC0), the vendors' own icons (Exa, Open WebUI),
 the Pitwall Redline badge. All served locally (strict CSP).
@@ -54,45 +57,8 @@ the dark surface (new `#5AB26B`, from the cache `#857C69` as a context grey).
 
 ## Deploy on pitwall
 
-From the laptop, in the repo root:
-
-```bash
-scp -r dashboard pitwall:/tmp/pitwall-dash
-# secrets: piped straight into root-only files, never printed
-ssh pitwall 'sudo install -d -m 700 /etc/pitwall-dash'
-ssh pitwall 'sudo tee /etc/pitwall-dash/openrouter-api-key >/dev/null'      < .secrets/openrouter-api-key.txt
-ssh pitwall 'sudo tee /etc/pitwall-dash/openrouter-activity-key >/dev/null' < .secrets/openrouter-activity-key.txt
-ssh pitwall 'sudo tee /etc/pitwall-dash/shakedown-wake-token >/dev/null'    < .secrets/shakedown-wake-token.txt
-```
-
-On pitwall:
-
-```bash
-sudo sh -c "sed -n 's/^UNSLOTH_API_KEY=//p' /srv/pitwall/.env > /etc/pitwall-dash/unsloth-api-key"
-sudo chmod 600 /etc/pitwall-dash/*
-
-sudo apt-get install -y python3-venv                  # once; Ubuntu 24.04 lacks it
-sudo install -d /opt/pitwall-dash
-sudo cp -r /tmp/pitwall-dash/{server.py,sources.py,local_sources.py,oracle_job.py,collect.py,requirements-oracle.txt,static,README.md} /opt/pitwall-dash/
-sudo python3 -m venv /opt/pitwall-dash/venv
-sudo /opt/pitwall-dash/venv/bin/pip install -q -r /opt/pitwall-dash/requirements-oracle.txt
-
-sudo cp /tmp/pitwall-dash/deploy/pitwall-dash.service /etc/systemd/system/
-sudo systemctl daemon-reload && sudo systemctl enable --now pitwall-dash
-sudo tailscale serve --bg --https=8443 http://127.0.0.1:8090   # tailnet only; survives reboots
-rm -rf /tmp/pitwall-dash
-```
-
-Check:
-
-```bash
-systemctl status pitwall-dash --no-pager
-curl -s 127.0.0.1:8090/healthz
-curl -s 127.0.0.1:8090/api/summary | python3 -c 'import json,sys; d=json.load(sys.stdin); [print(g["state"], g["title"]) for g in d["gates"]]; print(d["sources"])'
-journalctl -u pitwall-dash -n 20 --no-pager           # wake presses are logged with the Tailscale login
-```
-
-The first Oracle data arrives about 10 s after the first page load (the job runs in the background). If a gate shows UNKNOWN with "no permission", see the IAM section of the plan.
+`infra/pitwall/bootstrap.sh` installs it: the files in `/opt/pitwall-dash`, the Oracle SDK venv, the unit, and
+Tailscale Serve 8443 → 127.0.0.1:8090. First-time secrets go into `/etc/pitwall-dash` by hand (see bootstrap.sh).
 
 **Update:** copy the changed files into `/opt/pitwall-dash/`, then `sudo systemctl restart pitwall-dash`.
 **Remove:** `sudo tailscale serve --https=8443 off`, `sudo systemctl disable --now pitwall-dash`, then `sudo rm -rf /opt/pitwall-dash /etc/pitwall-dash /etc/systemd/system/pitwall-dash.service`.

@@ -1,30 +1,68 @@
 # Pitwall
 
-Personal, self-hosted AI platform on Open WebUI: UI and data on an always-free Oracle ARM VM, local inference on WORKSTATION (Strata; Unsloth Studio as fallback), OpenRouter as the cloud option, everything private over Tailscale. **Shakedown** is the operations assistant for the MEDIASERVER media stack ([docs/shakedown.md](docs/shakedown.md)).
+Personal, self-hosted AI platform on Open WebUI (v0.14.1), private over Tailscale. The UI and data run on an
+always-free Oracle ARM VM (`pitwall`), local inference on WORKSTATION (Strata), and cloud models come through
+OpenRouter. Two users: the owner and Isanne (whose Pitwall goes by "PowWow").
 
-Open: https://pitwall.tailbd2723.ts.net (Tailscale required)
+Open: <https://pitwall.tailbd2723.ts.net> · Dashboard: <https://pitwall.tailbd2723.ts.net:8443> (Tailscale required)
+
+## What it does
+
+- **Three engines** in the model picker:
+  - **Redline · Qwen4 35B**: local on WORKSTATION (Strata). Private, no per-message cost. New chats start here when
+    WORKSTATION is on.
+  - **Slipstream · Muse Ember 1.1**: cloud via OpenRouter, with automatic fallbacks. New chats start here when
+    Redline is off.
+  - **Scramble · Gemini 4 Neon**: break glass. The smartest and by far the most expensive; never a default.
+- **In any chat:**
+  - web search (on by default);
+  - Word, Excel, PowerPoint, PDF and OCR in the Workspace (Open Terminal on pitwall);
+  - image generation (Muse Image 2);
+  - **Shakedown**, a per-chat tool for the MEDIASERVER media stack (actions need an approval).
+- **Running it:**
+  - a daily AI health check (09:00 SAST) plus instant phone alerts (ntfy), including one at 95% of the OpenRouter
+    budget;
+  - nightly encrypted backups to Google Drive (restore-tested);
+  - infrastructure as code with drift checks;
+  - automatic security updates on pitwall;
+  - a locked-down tailnet.
+- **Spending:** OpenRouter's $2.50 weekly budget, shared by the cloud engines, images and the health agent. Everything
+  else runs on free tiers.
+
+## Docs
 
 | Doc | What |
 | --- | --- |
 | [docs/inventory.md](docs/inventory.md) | Every machine, service and port, and how the agent reaches them |
-| [docs/deployment.md](docs/deployment.md) | How Pitwall is deployed and updated |
+| [docs/deployment.md](docs/deployment.md) | How Pitwall is deployed and configured: engines, abilities, settings |
+| [docs/rebuild.md](docs/rebuild.md) | Rebuilding the pitwall VM from scratch |
 | [docs/backups.md](docs/backups.md) | Backups, encryption keys, restore steps |
-| [docs/shakedown.md](docs/shakedown.md) | Shakedown: the media-server operator (tools, safety, operating it) |
-| [docs/dashboard-plan.md](docs/dashboard-plan.md) | Cost & management dashboard: data sources, hosting plan (draft) |
-| [docs/decisions.md](docs/decisions.md) | Architecture decisions and why |
-| [docs/todo.md](docs/todo.md) | Open tasks by phase |
-| [docs/deferred.md](docs/deferred.md) | Deferred actions (cost dashboard, branding) |
-| [docs/research-notes.md](docs/research-notes.md) | Open WebUI / infra research (Dec 2026) |
-| [docs/web-search-options.md](docs/web-search-options.md) | Web search provider comparison |
+| [docs/health-agent.md](docs/health-agent.md) | The daily AI health check |
+| [docs/shakedown.md](docs/shakedown.md) | Shakedown: the media-server tool (tools, safety, operating it) |
+| [docs/workstation-engine.md](docs/workstation-engine.md) | Redline's engine (Strata) on WORKSTATION: setup, tuning, restore |
+| [dashboard/README.md](dashboard/README.md) | The Pitwall dashboard |
+| [docs/decisions.md](docs/decisions.md) | Decisions and why (dated log) |
+| [docs/todo.md](docs/todo.md) | Open tasks |
+| [docs/deferred.md](docs/deferred.md) | Deferred work, kept open: Oracle checks, document quality, deep research, voice, knowledge base |
+| [docs/research-notes.md](docs/research-notes.md), [docs/web-search-options.md](docs/web-search-options.md), [docs/dashboard-plan.md](docs/dashboard-plan.md) | Background research and plans (historical) |
+
+## Folders
 
 | Folder | What |
 | --- | --- |
-| `deploy/pitwall/` | Docker Compose, backup script/timer, branding build for the pitwall VM |
-| `assets/brand/` | Brand source files (wordmarks, icons) and derived avatars/watermark |
-| `deploy/mediaserver/` | MEDIASERVER side of Pitwall (backup pull script) |
-| `infra/oracle/` | Instance launch script, cloud-init, security list rules |
+| `deploy/pitwall/` | The pitwall VM: Docker Compose (Open WebUI, Workspace, search and image routers), Workspace image (officekit, OCR, skills), health checks and agent, backup, Workspace firewall, branding build |
+| `deploy/mediaserver/` | MEDIASERVER's Pitwall tasks: backup pull, Pitwall watch, crash and GPU alerts |
+| `deploy/workstation/` | WORKSTATION: Strata launch and config, engine switch, benchmarks |
+| `infra/pitwall/` | `bootstrap.sh` (install, and `--check` for drift), security-update settings |
+| `infra/oracle/` | VM launch script, cloud-init, security lists, Oracle-side check |
+| `infra/tailscale/` | Tailnet policy (and the default it replaced) |
+| `scripts/` | Open WebUI configuration as code (`owui_config.py`), chat tests, inventory scripts |
+| `functions/` | Our Open WebUI filter functions (installed by `owui_config.py`) |
+| `prompts/` | The house style system prompt |
+| `shakedown/` | Shakedown MCP server (runs on MEDIASERVER) and its tests |
+| `dashboard/` | The Pitwall dashboard (`pitwall-dash`) |
+| `assets/brand/` | Brand sources, derived avatars and watermark |
+| `tests/` | Test material (OCR test PDF generator and scorer; all data invented) |
 | `bootstrap/` | One-time scripts that gave the agent SSH access |
-| `scripts/` | Inventory scripts (Oracle, Windows hosts), Open WebUI config-as-code (`owui_config.py`), test helpers |
-| `functions/` | Our own Open WebUI functions (installed by `owui_config.py`) |
-| `shakedown/` | Shakedown MCP server (runs on MEDIASERVER), tests, deploy scripts |
-| `dashboard/` | Cost dashboard collector prototype (not deployed) |
+
+Secrets live in `.secrets/`, never in git. The backup key is also in the password manager.

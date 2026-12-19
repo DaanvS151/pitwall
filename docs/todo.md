@@ -1,6 +1,6 @@
 # Pitwall — open tasks
 
-## Phase 1 — foundation (in progress)
+## Phase 1 — foundation (done)
 
 - [x] Access to all hosts (SSH key, OCI CLI) — `docs/inventory.md`
 - [x] Oracle A1 `pitwall` built, tailnet-only
@@ -11,7 +11,7 @@
 - [x] Model list cleaned: local model named "Redline · Qwen4 35B", duplicates hidden
 - [x] Unsloth idle auto-unload 45 min
 - [x] OpenRouter connected (workspace `pitwall`), three approved models, effort controls, Muse→DeepSeek→Qwen fallback
-- [x] OpenRouter workspace guardrail: only the three models allowed (server-side, verified); no ZDR (user OK with retention)
+- [x] OpenRouter workspace guardrail: only approved models allowed (server-side, verified); no ZDR (user OK with retention). Five since 2026-12-19: Ember, DeepSeek V4.1 Flash, Qwen4, Muse Image 2, Gemini 4 Neon
 - [x] Phone app working (2026-12-17)
 - [x] Milestone test passed: local → WORKSTATION off → Slipstream (2026-12-17)
 - [x] House style prompt, tool trim, follow-up chips off (2026-12-17)
@@ -27,17 +27,17 @@
 ## Phase 2 — capabilities
 
 - [x] Web search live (Exa search + page reader), on by default, tested on both models (2026-12-17)
-- [ ] Search router (Keenable → Exa → Parallel → home SearXNG) when Exa's free tier gets tight
-- [ ] Docker Desktop (WSL2) on WORKSTATION → Open Terminal with a dedicated workspace folder, resource limits, egress allowlist
-- [ ] Verify native tool calling with the local Qwen4 + Unsloth chat template (`llm-bench/eval.py` has a tools test)
+- [x] Search router on pitwall: Exa until $9.90 a month, then Keenable (2026-12-17). Parallel / home SearXNG only if both run short
+- [-] Dropped: Open Terminal (the Workspace) runs on pitwall instead, with its own volume and firewall
+- [x] Redline's native tool calling verified on Strata (benchmarks and Pitwall end-to-end, 2026-12-18)
 
 - [x] Branding options 1–3: icons, favicons, splash, app name "Pitwall" on phone, model avatars, katakana chat background (2026-12-17)
 - [x] Sidebar wordmark (2-rule custom.css), circle-safe favicon, short model descriptions (2026-12-17)
 - [x] Branding option 4: warm cream/charcoal palette + green accent via theme variables only (2026-12-17). Fonts left stock.
 
-## Phase 3 — assistants (in progress)
+## Phase 3 — abilities (in progress)
 
-- [ ] Assistants as Open WebUI workspace models: General (daily chat), Shakedown (media stack / homelab ops), Analyst (data + code), Research (deep web research). Decide base-model binding per assistant (no automatic local→cloud failover)
+- [-] Dropped: separate assistant models. The picker holds engines only (Redline, Slipstream, Scramble); abilities live inside every chat. Deep research: see deferred.md
 - [x] Shakedown as a + menu toggle: new `instructions.md` deployed, toggle tested in a Slipstream chat (read question) (2026-12-18)
 - [x] Shakedown approval dialog through the toggle: works in the browser (owner, 2026-12-19: unmonitor + request approved)
 - [x] Documents and graphics in general chat: Open Terminal on pitwall, tested with Ember (CSV, SVG/PNG, Word, Excel, PowerPoint, PDF, follow-up edit, two at once) (2026-12-17)
@@ -57,7 +57,7 @@
 - [x] Infrastructure as code: `infra/oracle/*`, `infra/pitwall/bootstrap.sh` (`--check`: no drift), `docs/rebuild.md`
 - [x] WORKSTATION engine settings backup + real restore drill; `engine-switch.ps1` (one engine at a time)
 - [x] Documents: `officekit doc` (6 types, 5 themes, brand kits) + on-demand skills; Workspace prompt halved
-- [ ] **User:** Oracle login (`oci session authenticate --profile pitwall`), then `bash infra/oracle/verify-oracle.sh` (Oracle-side drift check; never run yet)
+- [ ] Deferred (owner, 2026-12-19; deferred.md §1): Oracle login (`oci session authenticate --profile pitwall`), then `bash infra/oracle/verify-oracle.sh` (Oracle-side drift check; never run yet)
 - [x] Redline moved to Strata (192K, MTP, vision, RDNA2 preset off): saved setup, logon task, Unsloth Studio left installed (not running); Pitwall, Pi and the dashboard tested (`docs/workstation-engine.md`)
 - [x] Context compaction on (Redline 140K of 196K, Slipstream 950K of 1M since the user's call on 2026-12-18; 200K when tested), tested through Pitwall
 - [x] Title/tags prompts trimmed; Strata conversation-cache floor 5 GB (follow-ups after a title 43 s → 3.4 s)
@@ -68,7 +68,7 @@
 - [ ] Watch Strata in daily use for a week (docs say long-running servers can slow down until restarted; the 45-min idle unload restarts the engine regularly)
 - [ ] Optional: Strata's tuner (`strata launch --tune quick`) on a copy of the setup, compared with the tested numbers
 - [ ] Remove `/srv/pitwall/data/open-terminal.pre-volume-20261218` after a week of the new volume (kept as a safety copy)
-- [ ] Isanne's documents: collect her real document types/examples and add them to the document test set
+- [ ] Deferred (owner; deferred.md §2): Isanne's documents: collect her real document types/examples and add them to the document test set
 - [x] OCR: `officekit ocr` (Tesseract 5.5, best English/Afrikaans models) → Word, skill `scanned-documents`; tested on five scan/photo types and end to end in chats (Workspace kit8)
 - [x] Attached files keep their real names in the Workspace (percent-encoding fix, kit7)
 - [ ] Optional: rename the user's older attachments that still have percent-encoded names (e.g. `Canvas%20Intelligence…`)
@@ -88,7 +88,7 @@
 - [x] Strata accepts only the two keys in use: Open WebUI's and `pi-remote` (2026-12-19)
 - [ ] Optional: Unsloth Studio's old keys (`cli` ×3, expired `gaming-pc`) are still in its `auth.db`, inert while Studio isn't running; revoke them if Studio is ever started again
 - [x] plex-relay: public SSH closed on the VM's own firewall (2026-12-19; SSH over Tailscale only), refused from two outside networks; media stack RESTORE.md updated (emergency access: Oracle console > Run command)
-- [ ] Optional, at the next Oracle login: also remove TCP 22 from the relay's security list (a second layer if the VM's rules are ever reset)
+- [ ] Deferred (owner; deferred.md §1): at the next Oracle login, also remove TCP 22 from the relay's security list (a second layer if the VM's rules are ever reset)
 
 ## Found / done 2026-12-19
 
@@ -99,7 +99,9 @@
 - [x] Scramble · Gemini 4 Neon: break-glass engine (both users, no fallback, compacts at 200K, effort default Medium), added to OpenRouter's "Pitwall approved models" guardrail; tested through Pitwall (plain + web search); dashboard gauges now read "Slipstream + Scramble"; OpenRouter card shows this week's spend per model and the total (2026-12-19)
 - [ ] Optional: head-to-head of Gemini 4 Neon vs Gemini Pro Latest on 3–5 real hard questions (under $1) before settling Scramble's model
 - [x] New chats: Redline when available, else Slipstream, never Scramble (both users; Isanne's personal Slipstream default removed) (2026-12-19)
-- [ ] Open WebUI v0.14.3 is out (18 Dec; we run 0.14.1): read the changelog, then upgrade with a snapshot first
+- [ ] Open WebUI 0.14.1 → 0.14.3 (both releases carry security fixes). Before upgrading: snapshot; plan for both users signing in again (browser sessions move to cookies); set the Workspace machine's new "Open WebUI Access" explicitly (0.14.2 turns it off where unset); check Tailscale Serve forwards the HTTPS scheme (new browser session binding); retest chats, tools, Shakedown, documents and the health agent
+- [x] Repo in git and on GitHub: private DaanvS151/pitwall, one-off push (no automatic sync, owner's choice) (2026-12-19)
+- [x] Alert at 95% of OpenRouter's budget (percentage of whatever limit is set; pitwall-health, every 5 min) (2026-12-19)
 - [ ] Watch the health agent's first week of daily runs; silence repeat noise in `health-agent-rules.md`
 - [ ] Tonight: confirm the nightly backup pull (MEDIASERVER → pitwall SFTP) ran under the new tailnet policy (tested by hand 2026-12-19)
 - [ ] Check pitwall came back from its first automatic restart (Sun 2026-12-20 02:00 UTC)

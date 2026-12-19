@@ -65,7 +65,7 @@ A saved chat grew by ~22K-token reports per turn, with a fact planted in the fir
 | Engine (threshold) | Compacted before | Largest prompt sent | Compaction turn | After | Fact recalled |
 | --- | --- | --- | --- | --- | --- |
 | Redline (140K of 196,608) | turn 7 (estimate 160K) | 141,990 | 116 s (summary 41 s + re-read 75K 69 s) | 75,407 tokens; next turns 22 s | yes |
-| Slipstream (200K of 1M) | turn 11 (estimate 212K) | 193,164 | 10 s | 100,629 tokens | yes |
+| Slipstream (200K of 1M, the test threshold; 950K since 2026-12-18) | turn 11 (estimate 212K) | 193,164 | 10 s | 100,629 tokens | yes |
 
 Before the summary prompt was trimmed the Redline compaction turn took 204 s. Open WebUI estimates new text as
 characters / 4, which undercounts number-heavy text by ~20% (one turn went to 141,990 with a 140K threshold): the 56K

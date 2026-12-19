@@ -6,10 +6,13 @@ Installed as /usr/local/sbin/pitwall-health, run as root every 5 minutes by pitw
     pitwall-health --status   print every check, send nothing
     pitwall-health --test     send one test notification
 
+Checks include OpenRouter's budget: an alert at 95% of whatever limit OpenRouter reports (the weekly one now).
+
 Alerting: one notification when a check goes bad, a reminder every 12 h while it stays bad, one "resolved" when it
 recovers. State: /var/lib/pitwall-health/state.json. Topic: /etc/pitwall/alerts-topic (root, 600; never logged).
 Stdlib only.
 """
+import datetime
 import json
 import os
 import shutil
@@ -27,6 +30,12 @@ WORKSPACE = "/srv/pitwall/data/open-terminal"
 BACKUPS = "/srv/pitwall-backups"
 BACKUP_MAX_AGE_H = 30
 CONTAINERS = ["open-webui", "open-terminal", "search-router", "image-router"]
+OPENROUTER_KEY_FILE = "/srv/pitwall/secrets/openrouter-api-key"
+# Alert when OpenRouter's binding budget (now the $2.50 weekly one) is this % used. A percentage of whatever limit
+# OpenRouter reports, so it still works after the limit is raised. (Env override for testing only.)
+BUDGET_ALERT_PCT = float(os.environ.get("PITWALL_BUDGET_ALERT_PCT", "95"))
+SAST = datetime.timezone(datetime.timedelta(hours=2))
+KEEP_STATE = {"openrouter-budget"}   # a failed lookup skips the check: keep its state (no fake "resolved" or repeat)
 SERVICES = ["pitwall-dash", "pitwall-workspace-firewall", "tailscaled", "docker"]
 
 
@@ -41,6 +50,33 @@ def run(cmd, timeout=20):
 def disk_pct(path):
     u = shutil.disk_usage(path)
     return round(100 * (u.total - u.free) / u.total)
+
+
+def openrouter_budget():
+    """(ok, detail) for OpenRouter's binding budget, or None when it can't be read."""
+    try:
+        with open(OPENROUTER_KEY_FILE) as f:
+            key = f.read().strip()
+        req = urllib.request.Request("https://openrouter.ai/api/v1/key", headers={"Authorization": f"Bearer {key}"})
+        with urllib.request.urlopen(req, timeout=15) as r:
+            b = (json.load(r).get("data") or {}).get("effective_budget") or {}
+    except Exception:  # noqa: BLE001  (OpenRouter unreachable: try again next run)
+        return None
+    limit, spent = b.get("limit_usd"), b.get("spend_usd")
+    if not limit or spent is None:
+        return None
+    pct = 100 * spent / limit
+    what = {"weekly": "weekly budget", "daily": "daily budget", "monthly": "monthly budget"}.get(b.get("reset_interval"), "spend limit")
+    detail = f"OpenRouter {what} {pct:.0f}% used (${spent:.2f} of ${limit:.2f})"
+    if pct >= BUDGET_ALERT_PCT:
+        reset = ""
+        try:
+            when = datetime.datetime.fromisoformat(b["resets_at"].replace("Z", "+00:00")).astimezone(SAST)
+            reset = f" until it resets {when:%a %d %b %H:%M}"
+        except (KeyError, TypeError, ValueError):
+            pass
+        detail += f": at 100% Slipstream, Scramble and image generation stop{reset}"
+    return pct < BUDGET_ALERT_PCT, detail
 
 
 def checks():
@@ -96,6 +132,10 @@ def checks():
     avail_pct = round(100 * mem["MemAvailable"] / mem["MemTotal"])
     yield "memory", avail_pct >= 5, f"memory available {avail_pct}%"
 
+    budget = openrouter_budget()
+    if budget is not None:
+        yield "openrouter-budget", budget[0], budget[1]
+
 
 def notify(title, message, priority=4, tags=("warning",)):
     with open(TOPIC_FILE) as f:
@@ -139,7 +179,7 @@ def main():
         state[name] = prev
     # forget checks that no longer exist (e.g. workspace-disk while unmounted)
     names = {n for n, _, _ in results}
-    for gone in [n for n in state if n not in names]:
+    for gone in [n for n in state if n not in names and n not in KEEP_STATE]:
         state.pop(gone)
 
     try:
