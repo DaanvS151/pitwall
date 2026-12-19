@@ -1,0 +1,6 @@
+// Pitwall (infra/pitwall/bootstrap.sh): Ubuntu's security updates install by themselves (20auto-upgrades), and when one
+// needs a reboot the VM reboots at 02:00 UTC (04:00 SAST): after the 00:30 SAST backup, before MEDIASERVER pulls it at
+// 06:30 SAST. Containers come back by themselves (restart: unless-stopped); services and timers are enabled.
+Unattended-Upgrade::Automatic-Reboot "true";
+Unattended-Upgrade::Automatic-Reboot-WithUsers "true";
+Unattended-Upgrade::Automatic-Reboot-Time "02:00";

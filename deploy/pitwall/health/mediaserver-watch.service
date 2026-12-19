@@ -1,0 +1,8 @@
+[Unit]
+Description=Is MEDIASERVER answering? (phone alert via ntfy after 2 missed checks)
+After=tailscaled.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/local/sbin/mediaserver-watch
+Nice=10

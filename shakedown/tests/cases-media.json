@@ -1,0 +1,9 @@
+[["watching", {}],
+ ["watching", {"period": "yesterday"}],
+ ["whats_new", {"days": 3}],
+ ["languages", {"title": "Heavenly Delusion"}],
+ ["languages", {"title": "Heavenly Delusion", "season": 1, "episode": 1}],
+ ["languages", {"title": "Ghost in the Shell (1995)"}],
+ ["download_queue", {}],
+ ["trace_title", {"title": "Heavenly Delusion"}],
+ ["policy_audit", {}]]

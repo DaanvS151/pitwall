@@ -1,0 +1,40 @@
+/* Pitwall branding: served as /static/custom.css (mounted over Open WebUI's empty placeholder).
+   Cosmetic only. If an Open WebUI upgrade renames these hooks, the stock header simply comes back.
+   Licence: replacing Open WebUI branding is permitted for deployments of <= 50 users. */
+
+/* Palette (dark mode): Open WebUI derives its whole grey scale (--app-base-0 … 1000) by mixing
+   --app-fg into --app-bg, so two values give a consistent warm cream-on-charcoal UI.
+   Light mode is left stock. Variables only: no element selectors to break on upgrades. */
+html.dark {
+  --app-bg: #131211;   /* charcoal: main background; sidebar is mixed 20% darker */
+  --app-fg: #F0DFC2;   /* cream (from the wordmark): text; borders/muted shades are mixes */
+}
+
+/* Accent: the brand green in place of Tailwind blue (toggles, links, active chips, focus rings). */
+:root {
+  --color-blue-400: #8FD99C;
+  --color-blue-500: #76CF86;
+  --color-blue-600: #5FB670;
+}
+
+/* Sidebar header: the Pitwall wordmark instead of "Pitwall (Open WebUI)". The text stays in the
+   DOM (font-size 0) so screen readers still read the name. */
+#sidebar-webui-name {
+  font-size: 0;
+  line-height: 0;
+  color: transparent;
+  width: 128px;
+  height: 34px;
+  background: url("/static/pitwall-wordmark-dark.svg") left center / contain no-repeat;
+}
+
+/* The round icon beside the name is redundant next to the wordmark (expanded sidebar only;
+   the collapsed sidebar keeps its icon, which carries the group-hover:hidden class). */
+img.sidebar-new-chat-icon:not(.group-hover\:hidden) {
+  display: none;
+}
+/* ...and its link too, which otherwise keeps ~30px of empty space and pushes the wordmark right,
+   out of line with the menu items below. */
+a:has(> img.sidebar-new-chat-icon:not(.group-hover\:hidden)) {
+  display: none;
+}

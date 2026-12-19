@@ -1,0 +1,16 @@
+# Secrets never go in git: API keys, tokens and the backup key live in .secrets/ (the backup key is also in the
+# password manager; never delete .secrets/pitwall-backup-age.key).
+.secrets/
+.env
+*.env.local
+
+# Python and tooling caches
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# OS junk
+Thumbs.db
+desktop.ini
+.DS_Store

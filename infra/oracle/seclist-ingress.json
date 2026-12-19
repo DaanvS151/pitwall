@@ -1,0 +1,4 @@
+[
+  {"source": "0.0.0.0/0", "protocol": "17", "isStateless": false, "udpOptions": {"destinationPortRange": {"min": 41641, "max": 41641}}, "description": "Tailscale direct connections"},
+  {"source": "0.0.0.0/0", "protocol": "1", "isStateless": false, "icmpOptions": {"type": 3, "code": 4}, "description": "Path MTU discovery"}
+]

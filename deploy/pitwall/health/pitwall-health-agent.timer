@@ -1,0 +1,10 @@
+[Unit]
+Description=Pitwall health agent: daily at 09:00 SAST (07:00 UTC), when WORKSTATION is most likely awake for Redline
+
+[Timer]
+OnCalendar=*-*-* 07:00:00
+Persistent=true
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,72 @@
+// Pitwall tailnet policy (2026-12-19). Repo copy: infra/tailscale/policy.hujson; rollback: policy-before-2026-12-19.hujson.
+// People's devices (laptop, phones, WORKSTATION, any device a member signs in) reach everything, as before.
+// The three servers are tagged and reach only what they use. Untagging a server gives it full access again.
+{
+    "tagOwners": {
+        "tag:pitwall":     ["autogroup:admin"],
+        "tag:mediaserver": ["autogroup:admin"],
+        "tag:relay":       ["autogroup:admin"],
+    },
+
+    // Rules name destinations by address, not tag, so the order in which servers are tagged can't cut a connection.
+    "hosts": {
+        "workstation": "100.124.128.31",
+        "daan-canvas": "100.97.171.119",
+        "mediaserver": "100.87.88.99",
+        "pitwall":     "100.85.104.125",
+        "plex-relay":  "100.72.136.19",
+    },
+
+    "grants": [
+        // People's devices: everything.
+        {"src": ["autogroup:member"], "dst": ["*"], "ip": ["*"]},
+
+        // pitwall (Open WebUI, dashboard, health agent): Shakedown, the MEDIASERVER outage watcher's ping, Redline.
+        {"src": ["tag:pitwall"], "dst": ["mediaserver"], "ip": ["tcp:8765", "icmp:*"]},
+        {"src": ["tag:pitwall"], "dst": ["workstation"], "ip": ["tcp:8888"]},
+
+        // MEDIASERVER: "Pitwall - watch" (/health), the nightly read-only backup pull (SFTP), plex-relay admin (SSH).
+        {"src": ["tag:mediaserver"], "dst": ["pitwall"], "ip": ["tcp:443", "tcp:22"]},
+        {"src": ["tag:mediaserver"], "dst": ["plex-relay"], "ip": ["tcp:22"]},
+
+        // plex-relay (public on 443): Plex only.
+        {"src": ["tag:relay"], "dst": ["mediaserver"], "ip": ["tcp:32400"]},
+    ],
+
+    // Tailscale SSH isn't used (OpenSSH over the tailnet); Tailscale's default rule, unchanged.
+    "ssh": [
+        {
+            "action": "check",
+            "src":    ["autogroup:member"],
+            "dst":    ["autogroup:self"],
+            "users":  ["autogroup:nonroot", "root"],
+        },
+    ],
+
+    "nodeAttrs": [
+        {
+            // Funnel: members' own devices, and MEDIASERVER (Seerr public on 8443).
+            "target": ["autogroup:member", "tag:mediaserver"],
+            "attr":   ["funnel"],
+        },
+    ],
+
+    // Checked by Tailscale on every save.
+    "tests": [
+        {
+            "src":    "tag:relay",
+            "accept": ["mediaserver:32400"],
+            "deny":   ["mediaserver:22", "mediaserver:8765", "mediaserver:8443", "pitwall:443", "pitwall:22", "workstation:8888", "daan-canvas:22"],
+        },
+        {
+            "src":    "tag:pitwall",
+            "accept": ["mediaserver:8765", "workstation:8888"],
+            "deny":   ["mediaserver:22", "mediaserver:8080", "mediaserver:32400", "plex-relay:22", "workstation:22", "daan-canvas:22"],
+        },
+        {
+            "src":    "tag:mediaserver",
+            "accept": ["pitwall:443", "pitwall:22", "plex-relay:22"],
+            "deny":   ["pitwall:8443", "pitwall:8080", "plex-relay:443", "workstation:8888", "daan-canvas:22"],
+        },
+    ],
+}

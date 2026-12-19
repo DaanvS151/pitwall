@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Start the PC</title>
+<link rel="stylesheet" href="/static/wake.css">
+<link rel="manifest" href="/static/wake.webmanifest">
+<link rel="icon" href="/static/wake-icon-64.png">
+<link rel="apple-touch-icon" href="/static/wake-apple-touch-icon.png">
+<meta name="theme-color" content="#0B0B0A">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Start PC">
+</head>
+<body data-state="checking">
+<div class="stripes" aria-hidden="true"><i></i><i></i><i></i></div>
+<button id="snd" class="snd" aria-pressed="true" title="Sound on/off"><span class="on" aria-hidden="true">&#x1F50A;</span><span class="off" aria-hidden="true">&#x1F507;</span><span class="sr">Sound</span></button>
+<main>
+  <header>
+    <img class="wordmark" src="/static/wordmark.svg" alt="Pitwall">
+    <span class="kana" aria-hidden="true">エンジン始動</span>
+  </header>
+
+  <section class="cluster" aria-hidden="true" data-bl="off">
+    <svg id="dials" class="dials" viewBox="0 0 720 330"></svg>
+  </section>
+
+  <section class="dash">
+    <svg id="ign" class="ign" viewBox="0 0 360 340"></svg>
+    <div id="keyctl" class="keyctl" role="slider" tabindex="0" aria-label="Ignition key. Turn it to START and hold to wake the PC."
+         aria-valuemin="0" aria-valuemax="3" aria-valuenow="0" aria-valuetext="LOCK" aria-describedby="say sub"></div>
+  </section>
+
+  <div class="msg">
+    <p id="say" class="say" role="status" aria-live="polite">Checking the PC&hellip;</p>
+    <p id="sub" class="sub">&nbsp;</p>
+  </div>
+</main>
+<script src="/static/wake.js"></script>
+</body>
+</html>

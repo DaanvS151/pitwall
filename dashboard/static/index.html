@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Pitwall dash</title>
+<link rel="stylesheet" href="/static/app.css">
+<link rel="manifest" href="/static/dash.webmanifest">
+<link rel="icon" href="/static/icon-192.png">
+<link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
+<meta name="theme-color" content="#111110">
+</head>
+<body>
+<header class="top">
+  <img class="wordmark" src="/static/wordmark.svg" alt="Pitwall">
+  <span class="tag">DASH</span>
+  <span class="spacer"></span>
+  <span id="updated" class="updated">Loading&hellip;</span>
+  <a id="ws" class="ws-chip" href="/wake" data-state="unknown" title="Open the engine-start page">
+    <img src="/static/logo-redline.svg" alt=""><span class="dot"></span><span>Redline <b id="ws-state">&hellip;</b></span>
+  </a>
+  <button id="refresh" class="icon-btn" title="Refresh now (Oracle at most every 10 min)">&#x21bb;</button>
+</header>
+<main>
+  <section id="verdict" class="verdict" data-state="grey" aria-live="polite">
+    <div class="mark" aria-hidden="true">&middot;</div>
+    <div><h1>Checking&hellip;</h1></div>
+  </section>
+
+  <div class="sec"><span class="stripes" aria-hidden="true"><i></i><i></i><i></i></span><h2>Running out</h2></div>
+  <div id="fuel" class="fuel"></div>
+
+  <div class="sec"><span class="stripes" aria-hidden="true"><i></i><i></i><i></i></span><h2>Free-tier guardrails</h2></div>
+  <section id="oracle" class="panel"></section>
+
+  <div class="sec"><span class="stripes" aria-hidden="true"><i></i><i></i><i></i></span><h2>Systems</h2></div>
+  <div id="systems" class="chips"></div>
+
+  <div class="sec"><span class="stripes" aria-hidden="true"><i></i><i></i><i></i></span><h2>Redline engine</h2></div>
+  <section id="redline" class="panel rl"></section>
+
+  <div class="sec"><span class="stripes" aria-hidden="true"><i></i><i></i><i></i></span><h2>Usage</h2></div>
+  <div id="usage" class="usage"></div>
+
+  <footer id="sources"></footer>
+</main>
+<script src="/static/dash.js"></script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+[Unit]
+Description=Run the Pitwall backup nightly (00:30 SAST); MEDIASERVER pulls it at 02:30 SAST
+
+[Timer]
+OnCalendar=*-*-* 22:30:00 UTC
+Persistent=true
+RandomizedDelaySec=5min
+
+[Install]
+WantedBy=timers.target

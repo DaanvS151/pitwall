@@ -1,0 +1,1 @@
+restrict,command="/usr/lib/openssh/sftp-server -R -d /srv/pitwall-backups" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJHXyIVErzwp8dbPWv6PAULED3wtwPs9dDaTPIpWyCWK mediaserver-pull@pitwall

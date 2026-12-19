@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<!-- Slipstream (cloud) avatar: airflow lines in cream, in the PW icon's frame. -->
+<rect x="12" y="12" width="488" height="488" rx="104" fill="#F0DFC2"/>
+<rect x="25" y="25" width="462" height="462" rx="91" fill="#202020"/>
+<g fill="none" stroke="#F0DFC2" stroke-width="30" stroke-linecap="round">
+<path d="M112 206 H306 A52 52 0 1 0 254 154"/>
+<path d="M112 268 H360 A52 52 0 1 1 308 320"/>
+<path d="M112 330 H222"/>
+</g>
+<path d="M120 392 H392 L384 410 H112 Z" fill="#76CF86"/>
+</svg>

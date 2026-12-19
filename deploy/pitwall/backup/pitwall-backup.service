@@ -1,0 +1,9 @@
+[Unit]
+Description=Pitwall nightly encrypted backup (Open WebUI, Workspace, config, secrets)
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/pitwall-backup
+Nice=10
+IOSchedulingClass=idle

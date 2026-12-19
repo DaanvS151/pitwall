@@ -1,0 +1,10 @@
+[Unit]
+Description=Pitwall daily health agent (AI triage of Shakedown and pitwall checks, safe fixes, alerts only when needed)
+After=network-online.target tailscaled.service docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/pitwall-health-agent/venv/bin/python /usr/local/sbin/pitwall-health-agent
+TimeoutStartSec=40min
+Nice=5

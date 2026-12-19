@@ -1,0 +1,12 @@
+[["ops_notes", {"topic": "why bad copies slip through"}],
+ ["refresh_plex", {"title": "Sing Street"}, "approve"],
+ ["fetch_subtitles", {"title": "Everything Is Illuminated"}, "approve"],
+ ["fetch_subtitles", {"title": "Colin from Accounts", "season": 3, "episode": 8}, "approve"],
+ ["plex_relay", {"mode": "auto"}, "approve"],
+ ["search_now", {"title": "On the Fort Day of Christmas"}, "approve"],
+ ["restart_app", {"app": "prowlarr"}, "approve"],
+ ["restart_app", {"app": "radarr"}, "approve"],
+ ["restart_app", {"app": "bazarr"}, "approve"],
+ ["restart_app", {"app": "qbittorrent"}, "approve"],
+ ["run_health_check", {}, "approve"],
+ ["server_overview", {}]]

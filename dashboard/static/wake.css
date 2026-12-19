@@ -1,0 +1,143 @@
+/* 90s JDM ignition: turn the key. A period cluster (orange backlight, red needles, amber LCD) over a Pitwall key. */
+:root {
+  --bg: #0B0B0A; --ink: #F0DFC2; --ink2: #BDB09A; --ink3: #7E7563;
+  --green: #76CF86; --amber: #F2B33D; --red: #EB5A63; --needle: #FF7A2E;
+  --display: "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+  --mono: ui-monospace, "Cascadia Mono", "SF Mono", Consolas, monospace;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font: 16px/1.4 var(--display); }
+body { overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none;
+  background: radial-gradient(700px 520px at 50% 30%, #1d1b18 0%, #0f0e0d 55%, var(--bg) 100%); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+
+.stripes { position: fixed; inset: auto -10vw -6vh auto; display: flex; gap: 2.4vw; opacity: .05; pointer-events: none; }
+.stripes i { width: 7vw; height: 70vh; background: var(--green); transform: skewX(-24deg); }
+
+.snd { position: fixed; top: max(12px, env(safe-area-inset-top)); right: 14px; z-index: 3; width: 40px; height: 40px; border-radius: 12px;
+  border: 1px solid #2c2a26; background: rgba(20,19,18,.7); color: var(--ink2); font-size: 18px; cursor: pointer; }
+.snd .off { display: none; } .snd[aria-pressed="false"] .on { display: none; } .snd[aria-pressed="false"] .off { display: inline; }
+
+main { position: relative; height: 100%; max-width: 760px; margin: 0 auto;
+  padding: max(14px, env(safe-area-inset-top)) 16px max(14px, env(safe-area-inset-bottom));
+  display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; }
+header { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.wordmark { height: 30px; }
+.kana { font-size: 11px; letter-spacing: .5em; color: var(--ink3); }
+
+/* ---- 90s cluster: black faces, orange backlight, red needles, lamps cut out of a black mask, amber LCD ---- */
+.cluster { position: relative; width: 100%; flex: 1 1 0; min-height: 120px; }
+.dials { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.dials .binnacle { fill: #0a0908; stroke: #24211d; stroke-width: 3; }
+.dials .hood { fill: url(#hood); pointer-events: none; }
+.dials .well { fill: url(#well); stroke: #1b1815; stroke-width: 2; }
+.dials .glow { fill: url(#bleed); opacity: 0; transition: opacity .5s; }
+.dials .tk { stroke: #4a4139; transition: stroke .45s; }
+.dials .nm { fill: #4a4139; font: 600 24px var(--display); text-anchor: middle; dominant-baseline: central; transition: fill .45s; }
+.dials .lbl { fill: #4a4139; font: 600 11px var(--display); letter-spacing: .04em; text-anchor: middle; dominant-baseline: central; transition: fill .45s; }
+.dials .badge { fill: #3e1d18; font: italic 800 12px var(--display); letter-spacing: .26em; text-anchor: middle; dominant-baseline: central; transition: fill .45s; }
+.dials .zone { fill: none; stroke: #3e1d18; transition: stroke .45s; }
+.dials .tk.red { stroke: #4d2520; } .dials .nm.red { fill: #4d2520; }
+.dials .needle line { stroke: #7a2418; stroke-linecap: round; stroke-width: 5; transition: stroke .3s; }
+.dials .needle.small line { stroke-width: 3; }
+.dials .needle { transition: transform .55s cubic-bezier(.3,1.4,.5,1); }
+.dials .needle.slow { transition: transform 2.4s cubic-bezier(.4,0,.3,1); }
+.dials .needle.drop { transition: transform .75s cubic-bezier(.55,0,.85,.6); }
+.dials .needle.fast { transition: none; }
+.dials .hub { fill: #1d1a18; stroke: #050505; stroke-width: 2; }
+.dials .lcd { fill: #0d0906; stroke: #2a2017; stroke-width: 1.5; transition: fill .3s; }
+.dials .lcdtx { fill: #ffa24a; font: 700 15px var(--mono); letter-spacing: .14em; text-anchor: middle; dominant-baseline: central; }
+.cluster[data-lcd="on"] .lcd { fill: #201408; }
+.cluster[data-lcd="on"] .lcdtx { filter: drop-shadow(0 0 3px rgba(255,162,74,.7)); }
+.dials .lamp rect { fill: #0c0a09; stroke: #1d1a17; stroke-width: 1; }
+.dials .lamp text { fill: #2a2420; font: 800 11px var(--display); letter-spacing: .05em; text-anchor: middle; dominant-baseline: central; transition: fill .08s; }
+.dials .lamp path { fill: none; stroke: #2a2420; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: stroke .08s; }
+.dials .lamp.arrow path { fill: #221e1b; stroke: none; }
+.dials .lamp.a { color: #ffb23a; } .dials .lamp.r { color: #ff3b30; } .dials .lamp.g { color: #3ddc5a; } .dials .lamp.b { color: #3a86ff; }
+.dials .lamp.on rect { fill: #140f0c; }
+.dials .lamp.on text { fill: currentColor; filter: drop-shadow(0 0 4px currentColor); }
+.dials .lamp.on path { stroke: currentColor; filter: drop-shadow(0 0 4px currentColor); }
+.dials .lamp.arrow.on path { fill: currentColor; stroke: none; }
+/* backlight on (key at ON, or running): the printing glows orange, needles glow red */
+.cluster[data-bl="on"] .glow { opacity: 1; }
+.cluster[data-bl="on"] .ink { filter: drop-shadow(0 0 2.5px rgba(255,120,40,.75)); }
+.cluster[data-bl="on"] .tk { stroke: #ff8a3a; }
+.cluster[data-bl="on"] .nm, .cluster[data-bl="on"] .lbl { fill: #ff8a3a; }
+.cluster[data-bl="on"] .tk.red, .cluster[data-bl="on"] .zone { stroke: #ff3326; }
+.cluster[data-bl="on"] .nm.red, .cluster[data-bl="on"] .badge { fill: #ff3326; }
+.cluster[data-bl="on"] .needle line { stroke: #ff3b26; }
+.cluster[data-bl="on"] .needle { filter: drop-shadow(0 0 4px rgba(255,59,38,.85)); }
+/* cranking drags the voltage down: the backlight dims and flickers; when it catches the lights surge */
+.cluster[data-bl="on"].crank .dials { animation: brownout .2s steps(2) infinite; }
+@keyframes brownout { 0% { filter: brightness(.5); } 50% { filter: brightness(.72); } }
+.cluster.surge .dials { animation: surge .8s ease-out; }
+@keyframes surge { 0% { filter: brightness(1.4); } 100% { filter: brightness(1); } }
+.cluster.shake { animation: shake .06s linear infinite; }
+@keyframes shake { 25% { transform: translate(1px,-1px); } 50% { transform: translate(-1px,1px); } 75% { transform: translate(1px,1px); } }
+
+/* ---- the ignition: chrome bezel in a textured column shroud, black key, split ring, spare key ---- */
+.dash { position: relative; width: min(100%, 320px, 40vh); flex: none; }
+.ign { width: 100%; height: auto; display: block; overflow: visible; }
+.keyctl { position: absolute; inset: 0 0 12% 0; border-radius: 42%; cursor: grab; outline: none; touch-action: none; }
+.keyctl:active { cursor: grabbing; }
+.keyctl:focus-visible { box-shadow: 0 0 0 3px var(--ink); }
+.ign .shroud { fill: url(#shroud); }
+.ign .grain { fill: url(#grain); }
+.ign .boss-side { fill: #080808; }
+.ign .boss { fill: url(#boss); stroke: rgba(255,255,255,.07); stroke-width: 1.2; }
+.ign .moulding { fill: none; stroke: rgba(0,0,0,.6); stroke-width: 2.5; }
+.ign .screw { fill: url(#nickel); stroke: #0c0c0b; stroke-width: 1; }
+.ign .screw-slot { stroke: #2b2926; stroke-width: 1.6; stroke-linecap: round; }
+.ign .bezel-side { fill: url(#chromeSide); }
+.ign .trim { fill: url(#chrome); stroke: #1c1b19; stroke-width: .8; }
+.ign .bface { fill: url(#faceBlack); }
+.ign .tick { fill: #e9e3d7; }
+.ign .tick.start, .ign .pos.start { fill: #ff5a4e; }
+.ign .pos { fill: #cfc8bb; font: 700 10.5px var(--display); letter-spacing: .16em; transition: fill .15s; }
+.ign .pos.here { fill: #fff; }
+.ign .pos.start.here { fill: #ff8a80; }
+.ign .illum { fill: none; stroke: #76CF86; stroke-width: 2.4; filter: drop-shadow(0 0 3px rgba(118,207,134,.9)); transition: opacity 1.4s; }
+body[data-key="2"] .ign .illum, body[data-key="3"] .ign .illum, body[data-state="running"] .ign .illum { opacity: .12; }
+.ign .bore { fill: url(#bore); }
+.ign .plug { fill: url(#nickel); }
+.ign .plug-ring { fill: none; stroke: rgba(0,0,0,.3); stroke-width: 1; }
+.ign .slot { fill: #0b0b0a; }
+.ign .neck-side { fill: #3a3935; }
+.ign .neck-face { fill: #b6b2a9; }
+.ign .head-side { fill: #090908; stroke: rgba(255,255,255,.11); stroke-width: .8; stroke-linejoin: round; }
+.ign .head-face { fill: url(#plastic); }
+.ign .sheen { fill: #fff; }
+.ign .bevel { fill: none; stroke: rgba(255,255,255,.08); stroke-width: 1.2; }
+.ign .stripe { fill: var(--green); }
+.ign .hole { fill: #050505; stroke: #9a968d; stroke-width: 1.4; }
+.ign .ring { fill: none; stroke: url(#chrome); stroke-width: 3.4; }
+.ign .ring2 { fill: none; stroke: rgba(0,0,0,.45); stroke-width: .8; }
+.ign .skey { fill: url(#chrome); stroke: #46433e; stroke-width: 1; }
+.ign .blade { fill: url(#bladeG); stroke: #4a4741; stroke-width: .8; stroke-linejoin: round; }
+.ign .groove { stroke: rgba(0,0,0,.3); stroke-width: 1.2; }
+.ign .inlay { fill: #0d0d0c; stroke: #5d5a54; stroke-width: .8; }
+.ign .hint { fill: none; stroke: var(--ink2); stroke-width: 2.5; stroke-linecap: round; stroke-dasharray: 6 7; opacity: 0; }
+.ign .hint-head { fill: var(--ink2); opacity: 0; }
+body[data-state="off"][data-key="0"] .ign .hint, body[data-state="off"][data-key="0"] .ign .hint-head { animation: hint 2.2s ease-in-out infinite; }
+@keyframes hint { 0%, 100% { opacity: 0; } 30%, 70% { opacity: .75; } }
+
+.msg { display: flex; flex-direction: column; align-items: center; gap: 4px; min-height: 4.6em; }
+.say { margin: 0; font: italic 800 21px var(--display); letter-spacing: .01em; min-height: 1.4em; }
+body[data-state="running"] .say, body[data-state="online"] .say { color: var(--green); }
+body[data-state="error"] .say { color: var(--red); }
+.sub { margin: 0; color: var(--ink3); font-size: 14px; max-width: 30em; min-height: 1.4em; }
+
+/* landscape screens: the cluster across the top, the key low on the right like a steering column, the words beside it */
+@media (min-width: 700px) and (min-aspect-ratio: 5/4) {
+  main { max-width: 1000px; display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-areas: "head head" "clu clu" "msg dash"; column-gap: 36px; row-gap: 10px; }
+  header { grid-area: head; } .cluster { grid-area: clu; height: 100%; min-height: 0; }
+  .dash { grid-area: dash; width: min(340px, 44vh); }
+  .msg { grid-area: msg; align-items: flex-end; text-align: right; }
+}
+@media (max-height: 540px) { header { display: none; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .cluster.shake, .cluster.crank .dials, .cluster.surge .dials, .ign .hint, .ign .hint-head { animation: none !important; }
+  .dials .needle { transition-duration: .01s !important; }
+}

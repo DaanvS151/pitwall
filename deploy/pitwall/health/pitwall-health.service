@@ -1,0 +1,8 @@
+[Unit]
+Description=Pitwall health check (alerts to the phone via ntfy)
+After=docker.service tailscaled.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/local/sbin/pitwall-health
+Nice=10

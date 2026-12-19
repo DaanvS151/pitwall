@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<!-- Scramble (break-glass cloud engine) avatar: lightning bolt in orange, in the PW icon's frame. -->
+<rect x="12" y="12" width="488" height="488" rx="104" fill="#F0DFC2"/>
+<rect x="25" y="25" width="462" height="462" rx="91" fill="#202020"/>
+<path d="M286 108 L307 116 L262 207 L329 207 L338 222 L199 359 L241 258 L182 258 L174 243 Z"
+      fill="#F2922A" stroke="#F2922A" stroke-width="16" stroke-linejoin="round"/>
+<path d="M120 392 H392 L384 410 H112 Z" fill="#76CF86"/>
+</svg>

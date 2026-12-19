@@ -1,0 +1,14 @@
+{
+  "name": "Pitwall",
+  "short_name": "Pitwall",
+  "description": "Pitwall, a private AI assistant.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#111110",
+  "theme_color": "#111110",
+  "icons": [
+    {"src": "/static/web-app-manifest-192x192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable"},
+    {"src": "/static/web-app-manifest-512x512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"},
+    {"src": "/static/favicon.png", "sizes": "512x512", "type": "image/png", "purpose": "any"}
+  ]
+}

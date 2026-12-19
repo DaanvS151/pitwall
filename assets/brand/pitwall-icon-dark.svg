@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title">
+<title id="title">Pitwall PW monogram — dark mode</title>
+<rect x="12" y="12" width="488" height="488" rx="104" fill="#FBEDD6"/>
+<rect x="25" y="25" width="462" height="462" rx="91" fill="#202020"/>
+<path d="M174 240 H355 C386 240 403 257 403 278 C403 295 392 320 373 354 C359 378 343 390 319 390 H192 L154 468 H76 L134 330 H305 C313 330 318 324 321 315 L323 307 C325 301 322 298 315 298 H150 Z" transform="translate(10.3 -71.2) scale(.60 .88)" fill="#FBEDD6"/>
+<path d="M745 240 H814 L788 359 L879 240 H922 L911 360 L1002 240 H1076 L908 468 H836 L853 357 L763 468 H691 Z" transform="translate(-166.6 -71.2) scale(.60 .88)" fill="#76CF86"/>
+<path d="M75 356 H447 L438 375 H66 Z M64 386 H432 L425 400 H352 L337 413 H51 Z" fill="#76CF86"/>
+</svg>

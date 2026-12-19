@@ -1,0 +1,3 @@
+[["delete_media_file", {"title": "Proxies", "reason": "test: this user must not have this tool"}],
+ ["unmonitor_titles", {"items": []}],
+ ["suggest_media", {"mood": "test", "candidates": ["Sing Street (2016)"], "sources": []}]]

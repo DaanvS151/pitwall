@@ -1,0 +1,9 @@
+[["request_title", {"title": "Sing Street"}],
+ ["request_title", {"title": "Colin from Accounts", "kind": "series", "seasons": [9]}],
+ ["request_title", {"title": "Colin from Accounts", "kind": "series"}],
+ ["request_title", {"title": "The Office 2001", "kind": "series", "seasons": [1]}],
+ ["file_report", {"title": "Proxies"}],
+ ["logs_search", {"source": "all", "hours": 6}],
+ ["logs_search", {"source": "radarr", "pattern": "Proxies", "hours": 168}],
+ ["ops_notes", {"topic": "ssd staging"}],
+ ["watching", {"period": "days", "days": 3, "account": "jp"}]]

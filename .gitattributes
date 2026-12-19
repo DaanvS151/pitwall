@@ -1,0 +1,5 @@
+# Most files here run on Linux (pitwall, the relay) or are read by tools that expect LF: keep LF everywhere,
+# including the Windows working copy. Windows batch files keep CRLF. Binaries are detected automatically.
+* text=auto eol=lf
+*.cmd text eol=crlf
+*.bat text eol=crlf

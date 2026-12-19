@@ -1,0 +1,12 @@
+[["download_queue", {}],
+ ["watching", {}],
+ ["watching", {"period": "days", "days": 3}],
+ ["whats_new", {"days": 3}],
+ ["whats_new", {"days": 4}],
+ ["requests", {"status": "recent", "limit": 6}],
+ ["relay_status", {"hours": 24}],
+ ["network_now", {}],
+ ["policy_audit", {}],
+ ["logs_search", {"source": "all", "hours": 6}],
+ ["logs_search", {"source": "all", "pattern": "Proxies", "hours": 168}],
+ ["ops_notes", {"topic": "quality rules custom formats"}]]

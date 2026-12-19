@@ -1,0 +1,50 @@
+# Pitwall dashboard on pitwall: /etc/systemd/system/pitwall-dash.service
+# Read-only collector + money gates + wake button. Starts at boot, restarts on failure.
+[Unit]
+Description=Pitwall dashboard (money gates, usage, wake WORKSTATION)
+After=network-online.target tailscaled.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /opt/pitwall-dash/server.py
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=DASH_BIND=127.0.0.1:8090
+Environment=DASH_ORIGINS=https://pitwall.tailbd2723.ts.net:8443
+Environment=DASH_STATE=/var/lib/pitwall-dash
+Environment=DASH_OWUI_DB=/srv/pitwall/data/open-webui/webui.db
+Environment=DASH_OCI_PYTHON=/opt/pitwall-dash/venv/bin/python
+Environment=DASH_OCI_AUTH=instance_principal
+# Secrets: root-only files, handed to the service by systemd ($CREDENTIALS_DIRECTORY). Never in the environment.
+LoadCredential=openrouter-api-key:/etc/pitwall-dash/openrouter-api-key
+LoadCredential=openrouter-activity-key:/etc/pitwall-dash/openrouter-activity-key
+LoadCredential=shakedown-wake-token:/etc/pitwall-dash/shakedown-wake-token
+LoadCredential=unsloth-api-key:/etc/pitwall-dash/unsloth-api-key
+LoadCredential=search-router-token:/etc/pitwall-dash/search-router-token
+LoadCredential=image-router-token:/etc/pitwall-dash/image-router-token
+DynamicUser=yes
+StateDirectory=pitwall-dash
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+MemoryMax=300M
+CPUQuota=50%
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

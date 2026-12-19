@@ -1,0 +1,13 @@
+#cloud-config
+# Pitwall app host (Oracle A1, Ubuntu 24.04 aarch64). Installs Tailscale + Docker; joining the tailnet is done interactively.
+package_update: true
+package_upgrade: true
+packages:
+  - ca-certificates
+  - curl
+  - jq
+runcmd:
+  - curl -fsSL https://tailscale.com/install.sh | sh
+  - curl -fsSL https://get.docker.com | sh
+  - usermod -aG docker ubuntu
+  - touch /var/lib/cloud/pitwall-bootstrap-done

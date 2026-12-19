@@ -1,0 +1,202 @@
+# Pitwall app host (Oracle A1 `pitwall`). Lives at /srv/pitwall on the VM.
+#
+#   cd /srv/pitwall
+#   docker compose ps / pull / up -d / logs -f open-webui
+#
+# Reached only through Tailscale Serve: https://pitwall.tailbd2723.ts.net -> 127.0.0.1:8080.
+# Secrets live in /srv/pitwall/.env (chmod 600, never committed) - see .env.example.
+
+name: pitwall
+
+services:
+  open-webui:
+    # Pinned: Open WebUI ships breaking changes often. Back up ./data before changing this tag.
+    image: ghcr.io/open-webui/open-webui:v0.14.1
+    container_name: open-webui
+    restart: unless-stopped
+    # Tab title: Open WebUI appends " (Open WebUI)" to any custom WEBUI_NAME (env.py). Its licence allows removing
+    # its branding for deployments of <= 50 users, so the line is neutralised at every start, then the image's own
+    # command runs. If an upgrade changes that line, sed matches nothing and the suffix simply comes back.
+    command: ["bash", "-c", "sed -i \"s/^    WEBUI_NAME += ' (Open WebUI)'$/    pass  # suffix removed by Pitwall compose/\" /app/backend/open_webui/env.py && exec bash start.sh"]
+    ports:
+      - "127.0.0.1:8080:8080"   # localhost only; Tailscale Serve provides HTTPS on the tailnet
+    volumes:
+      - ./data/open-webui:/app/backend/data
+      # Branding (built by deploy/pitwall/branding/build-assets.sh into /srv/pitwall/branding).
+      # Mounted over the built-in sources in /app/build: Open WebUI copies /app/build/static into its
+      # served static dir at every start, so overriding the source is what survives restarts.
+      # Licence: replacing Open WebUI branding is permitted for deployments of <= 50 users.
+      - ./branding/favicon.png:/app/build/favicon.png:ro
+      - ./branding/static/favicon.png:/app/build/static/favicon.png:ro
+      - ./branding/static/favicon-96x96.png:/app/build/static/favicon-96x96.png:ro
+      - ./branding/static/favicon.ico:/app/build/static/favicon.ico:ro
+      - ./branding/static/favicon.svg:/app/build/static/favicon.svg:ro
+      - ./branding/static/apple-touch-icon.png:/app/build/static/apple-touch-icon.png:ro
+      - ./branding/static/web-app-manifest-192x192.png:/app/build/static/web-app-manifest-192x192.png:ro
+      - ./branding/static/web-app-manifest-512x512.png:/app/build/static/web-app-manifest-512x512.png:ro
+      - ./branding/static/logo.png:/app/build/static/logo.png:ro
+      - ./branding/static/splash.png:/app/build/static/splash.png:ro
+      - ./branding/static/splash-dark.png:/app/build/static/splash-dark.png:ro
+      - ./branding/static/pitwall.webmanifest:/app/build/static/pitwall.webmanifest:ro
+      - ./branding/static/pitwall-wordmark-dark.svg:/app/build/static/pitwall-wordmark-dark.svg:ro
+      - ./branding/static/custom.css:/app/build/static/custom.css:ro   # sidebar wordmark (cosmetic)
+    environment:
+      WEBUI_NAME: Pitwall   # plain "Pitwall" in tabs: see the command override above
+      # Installed phone app: our manifest -> app name plain "Pitwall", our icons. Fetched by the backend itself.
+      EXTERNAL_PWA_MANIFEST_URL: http://127.0.0.1:8080/static/pitwall.webmanifest
+      WEBUI_URL: https://pitwall.tailbd2723.ts.net
+      CORS_ALLOW_ORIGIN: https://pitwall.tailbd2723.ts.net
+      WEBUI_SECRET_KEY: ${WEBUI_SECRET_KEY:?set in .env}
+      TZ: Africa/Johannesburg
+
+      # Inference. These seed the connections on FIRST boot only; afterwards they are managed in
+      # Admin Settings > Connections (OpenRouter is added there).
+      ENABLE_OLLAMA_API: "false"
+      OPENAI_API_BASE_URLS: http://workstation.tailbd2723.ts.net:8888/v1
+      OPENAI_API_KEYS: ${UNSLOTH_API_KEY:?set in .env}
+      # Connection 0 = WORKSTATION (Unsloth Studio): badge as Local. No model allowlist, so whatever
+      # model Unsloth offers shows up (model-agnostic); hide junk entries in Admin > Models.
+      OPENAI_API_CONFIGS: '{"0": {"enable": true, "connection_type": "local", "model_ids": [], "prefix_id": ""}}'
+
+      # Single user. The first account (admin) can always sign up; nobody else can.
+      ENABLE_SIGNUP: "false"
+
+      # WORKSTATION is often asleep: don't let it stall the model list, but allow slow cold model loads.
+      AIOHTTP_CLIENT_TIMEOUT_MODEL_LIST: "3"
+      AIOHTTP_CLIENT_TIMEOUT: "900"
+
+      # Privacy and hardening
+      ANONYMIZED_TELEMETRY: "false"
+      DO_NOT_TRACK: "true"
+      SCARF_NO_ANALYTICS: "true"
+      ENABLE_FORWARD_USER_INFO_HEADERS: "false"
+      ENABLE_PIP_INSTALL_FRONTMATTER_REQUIREMENTS: "false"
+    networks: [default, workspace]   # workspace: only to reach open-terminal
+    mem_limit: 4g
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # Web search for Open WebUI ("external" engine + loader): Exa's free credit first, then Keenable.
+  # Code: ./search-router/router.py (stdlib only). Open WebUI reaches it as http://search-router:8091 on the
+  # compose network; 127.0.0.1:8091 on the host is only for the dashboard's /stats. Never logs queries.
+  search-router:
+    image: python:3.12-alpine
+    container_name: search-router
+    restart: unless-stopped
+    command: ["python", "-u", "/app/router.py"]
+    ports:
+      - "127.0.0.1:8091:8091"
+    volumes:
+      - ./search-router/router.py:/app/router.py:ro
+      - ./data/search-router:/data            # this month's counters (state.json)
+    secrets: [router_token, exa_api_key, keenable_api_key]
+    environment:
+      EXA_BUDGET: "9.90"       # USD per UTC month: stop using Exa just under its $10 free credit
+      SNIPPET_CHARS: "2000"
+      PAGE_CHARS: "15000"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 96m
+    logging:
+      driver: json-file
+      options:
+        max-size: "2m"
+        max-file: "2"
+
+  # Image generation and editing for Open WebUI's built-in image engine ("openai" connection): translates its
+  # /images/generations and /images/edits calls to OpenRouter's Images API (Muse Image 2), which Open WebUI can't
+  # call directly. Code: ./image-router/router.py (stdlib only). Open WebUI reaches it as http://image-router:8092;
+  # 127.0.0.1:8092 on the host is only for the dashboard's /stats. Never logs prompts or images. The OpenRouter
+  # key is the pitwall workspace key, so the workspace's weekly budget is the limit (no daily image cap).
+  image-router:
+    image: python:3.12-alpine
+    container_name: image-router
+    restart: unless-stopped
+    command: ["python", "-u", "/app/router.py"]
+    ports:
+      - "127.0.0.1:8092:8092"
+    volumes:
+      - ./image-router/router.py:/app/router.py:ro
+      - ./data/image-router:/data            # today's / this month's counts and cost (state.json)
+    secrets: [image_router_token, openrouter_api_key]
+    environment:
+      IMAGE_MODEL: meta/muse-image-2     # $0.01 an image (OpenRouter, 2026-12-18)
+      DAILY_IMAGE_LIMIT: "0"             # no daily cap (user, 2026-12-18); the weekly budget is the limit
+      MAX_N: "4"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 128m
+    logging:
+      driver: json-file
+      options:
+        max-size: "2m"
+        max-file: "2"
+
+  # Open Terminal: Open WebUI's own sandbox machine. The model writes and runs code here, which is how chats
+  # make Word / Excel / CSV / PowerPoint / PDF files and SVG / PNG graphics (python-docx, openpyxl,
+  # python-pptx, weasyprint, Chromium ship in the image). Files show in the chat with download + preview.
+  # Open WebUI proxies everything (HTTP and websockets) server-side: http://open-terminal:8000 on the "workspace"
+  # network, no host port. The model drives this sandbox, so it is fenced in: its own network (shared only with
+  # Open WebUI) at a fixed address, and the host firewall (deploy/pitwall/workspace-firewall/) lets it reach the
+  # internet only: no tailnet, no Oracle metadata service, no private ranges, no other containers, not the host. Multi-user: each Open WebUI user gets a Linux account + private /home/<id>
+  # (trusted users only: same kernel/system). Added to Open WebUI as a Machine by scripts/owui_config.py.
+  open-terminal:
+    # Upstream ghcr.io/open-webui/open-terminal:0.19.3 (pinned, linux/arm64) + fonts: ./open-terminal/Dockerfile
+    build: ./open-terminal
+    image: pitwall/open-terminal:0.19.3-kit11
+    container_name: open-terminal
+    restart: unless-stopped
+    volumes:
+      - ./data/open-terminal:/home            # everyone's files, kept across upgrades
+      - ./open-terminal/config.toml:/etc/open-terminal/config.toml:ro   # "info": workspace + file-making guidance
+    secrets: [open_terminal_key]
+    networks:
+      workspace:
+        ipv4_address: 172.30.0.10   # the firewall rules match this address
+    environment:
+      OPEN_TERMINAL_API_KEY_FILE: /run/secrets/open_terminal_key
+      OPEN_TERMINAL_MULTI_USER: "true"
+      OPEN_TERMINAL_CORS_ALLOWED_ORIGINS: https://pitwall.tailbd2723.ts.net
+      # Office work needs neither the remote desktop (heavy) nor the coding-agent CLIs. The Browser tabs are off
+      # too (2026-12-18): web pages come through fetch_url, and its manage_browser tool only crowded the model's
+      # tool list. Headless Chromium for rendering graphics is a plain command and is unaffected.
+      OPEN_TERMINAL_ENABLE_DESKTOP: "false"
+      OPEN_TERMINAL_ENABLE_AGENTS: "false"
+      OPEN_TERMINAL_ENABLE_BROWSER: "false"
+      TZ: Africa/Johannesburg
+    # Sized for fast document work: all cores and 6 GB when free. Under contention Open WebUI gets twice
+    # the CPU weight (1024 vs 512), and its own 4 GB limit is separate, so a runaway job can't starve chat.
+    mem_limit: 6g
+    memswap_limit: 6g
+    cpu_shares: 512
+    pids_limit: 2048
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  workspace:
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+
+secrets:
+  image_router_token:
+    file: ./secrets/image-router-token
+  openrouter_api_key:
+    file: ./secrets/openrouter-api-key
+  open_terminal_key:
+    file: ./secrets/open-terminal-key
+  router_token:
+    file: ./secrets/search-router-token
+  exa_api_key:
+    file: ./secrets/exa-api-key
+  keenable_api_key:
+    file: ./secrets/keenable-api-key

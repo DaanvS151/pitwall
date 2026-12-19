@@ -1,0 +1,16 @@
+# Pitwall: fence in the Workspace (open-terminal) after every boot and Docker restart.
+# Install: /usr/local/sbin/pitwall-workspace-firewall.sh (0755) + this file in /etc/systemd/system/, then
+#   systemctl daemon-reload && systemctl enable --now pitwall-workspace-firewall
+[Unit]
+Description=Pitwall: Workspace container may reach the internet only
+After=docker.service tailscaled.service
+Requires=docker.service
+PartOf=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/pitwall-workspace-firewall.sh
+
+[Install]
+WantedBy=docker.service
