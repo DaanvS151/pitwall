@@ -167,7 +167,7 @@ SCRAMBLE_CONTROLS = effort_control(
      ("max", "Max", "max")],
     "medium", "openrouter",   # default Medium (user, 2026-12-19); Redline and Slipstream stay High
     "Reasoning effort. Higher levels think longer, and thinking is billed as output ($15 per million tokens).")
-REDLINE_RUNTIME = "You run as a local model on {{USER_NAME}}'s own workstation, on their own hardware."
+REDLINE_RUNTIME = "You run as a local model on a private workstation, not in the cloud."
 SLIPSTREAM_RUNTIME = "You run as a cloud model served through OpenRouter."
 SCRAMBLE_RUNTIME = SLIPSTREAM_RUNTIME
 

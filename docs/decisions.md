@@ -2,6 +2,13 @@
 
 Newest first. Each: what, why, consequences.
 
+## 2026-12-22 (neutral house style, personal notes per user)
+
+- **The house style no longer describes one person.** Where the owner lives, their tone and their preferences moved, word for word where possible, to their own system prompt in Open WebUI. Before this, everyone's chats said the user lives in Gauteng and is technically literate, and Redline told everyone it ran on their own workstation.
+  - Order: house style, then the user's notes. The notes win on style, never on accuracy, honesty or tools.
+  - Notes that relied on the shared South African context need their own line about it.
+  - Changing the prompt by hand in Open WebUI and in this repo must go together: `owui_config.py` writes the repo's copy over the live one. `--dry-run` says `same` for all three engines when they match.
+
 ## 2026-12-19 (repo on GitHub, budget alert, docs brought up to date)
 
 - **The repo is in git and on GitHub:** private `DaanvS151/pitwall` (user: "initialize git and push this to my private github like the media stack … We don't need automatic pushing or anything just sync to remote once now").
