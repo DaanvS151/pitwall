@@ -1,7 +1,7 @@
 # Shakedown — the MEDIASERVER operator
 
 Shakedown answers questions about the media server and makes small, approved fixes. In Pitwall it is a
-**tool you switch on per chat** (the composer's + menu, off by default) with any of the three engines, for both users
+**tool you switch on per chat** (the composer's + menu, off by default) with the agents that have it (`docs/agents.md`), for both users
 (since 2026-12-17; before that it was two separate models). The tools and their instructions
 (`shakedown/shakedown/instructions.md`, sent at MCP initialize) come from the Shakedown MCP server on
 MEDIASERVER, so Open WebUI adds the instructions only to chats where Shakedown is on.

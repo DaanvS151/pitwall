@@ -1,5 +1,27 @@
 # Pitwall — open tasks
 
+## Built on 2026-12-22, not installed yet
+
+Tested on copies only; nothing of it is on the real machines. In this order. Each page has a check and a way back.
+
+With the laptop on:
+
+- [ ] Bring the laptop's repo and GitHub up to date with this branch. The laptop's own unpushed commit (`13ecf52`) is in it. **Don't run `bootstrap.sh` from an older copy**
+- [ ] Backups to the laptop: `docs/backups.md`, "Set up the laptop". First, because nothing has left pitwall since 20 December
+- [ ] Phone alerts: `docs/alerts.md`, including "Three things only you can do"
+- [ ] The agents: `docs/agents.md`, "Putting it live". Then both users put their own notes in Settings > Profile > Advanced > System Prompt
+- [ ] The Workspace as a drive: `docs/samba.md`
+- [ ] First real run of `bootstrap.sh`: `docs/deployment.md`, "Redeploy / update". So far only `--check` ran on pitwall, and files were installed by hand
+
+When MEDIASERVER is back:
+
+- [ ] Season pack limit: `docs/inventory.md`, "Season pack limit". Look at Seerr's "Anime Quality Profile" at the same time
+- [ ] Its alerts to Pitwall instead of the phone, and the shutdown note: `docs/alerts.md`
+
+When WORKSTATION is back:
+
+- [ ] Ask Fettle · Redline something. It uses the second name Strata lists for the same engine, which was never tried live. Then run `scripts/owui_config.py` once, so that Isanne may use it too
+
 ## Phase 1 — foundation (done)
 
 - [x] Access to all hosts (SSH key, OCI CLI) — `docs/inventory.md`
@@ -37,7 +59,7 @@
 
 ## Phase 3 — abilities (in progress)
 
-- [-] Dropped: separate assistant models. The picker holds engines only (Redline, Slipstream, Scramble); abilities live inside every chat. Deep research: see deferred.md
+- [-] Dropped on 2026-12-17: separate assistant models (the picker held engines only). Replaced on 2026-12-22 by six agents, `docs/agents.md`. Deep research: see deferred.md
 - [x] Shakedown as a + menu toggle: new `instructions.md` deployed, toggle tested in a Slipstream chat (read question) (2026-12-18)
 - [x] Shakedown approval dialog through the toggle: works in the browser (owner, 2026-12-19: unmonitor + request approved)
 - [x] Documents and graphics in general chat: Open Terminal on pitwall, tested with Ember (CSV, SVG/PNG, Word, Excel, PowerPoint, PDF, follow-up edit, two at once) (2026-12-17)
@@ -104,7 +126,6 @@
 - [x] Repo in git and on GitHub: private DaanvS151/pitwall, one-off push (no automatic sync, owner's choice) (2026-12-19)
 - [x] Alert at 95% of OpenRouter's budget (percentage of whatever limit is set; pitwall-health, every 5 min) (2026-12-19)
 - [ ] Watch the health agent's first week of daily runs; silence repeat noise in `health-agent-rules.md`
-- [ ] Tonight: confirm the nightly backup pull (MEDIASERVER → pitwall SFTP) ran under the new tailnet policy (tested by hand 2026-12-19)
+- [ ] When MEDIASERVER is back: confirm that its nightly backup pull runs under the new tailnet policy (tested by hand 2026-12-19)
 - [ ] Check pitwall came back from its first automatic restart (Sun 2026-12-20 02:00 UTC)
 - [x] `bootstrap.sh` restarts or rebuilds only what a changed file needs, refuses an older Open WebUI, installs the two Workspace build files it forgot (a rebuild would have failed) and `python3-venv`, and can retire old units and files; tested in `infra/pitwall/tests/` (2026-12-22)
-- [ ] First real run of `bootstrap.sh` on pitwall. So far only `--check` ran there and files were installed by hand. Steps: `docs/deployment.md`, Redeploy / update

@@ -2,6 +2,24 @@
 
 Newest first. Each: what, why, consequences.
 
+## 2026-12-22 (agents instead of bare engines)
+
+- **The model picker holds six agents instead of three engines** (owner's to-do: "every current model is reachable only through a named agent"). An agent is a character, an engine and only the tools its job needs. Who does what: `docs/agents.md`. This replaces 17 December's "engines only"; documents are still one agent's job.
+  - The everyday agent sits on the engines' own entries. So new chats still open on Redline when it's on, otherwise on Slipstream, and old chats keep working.
+  - The everyday agent can't change files. When a job needs that, it says in one sentence who to pick.
+  - Limits hold on the server, not only on the page: `builtinTools`, `capabilities`, and the filter `agent_limits` for tool servers.
+  - Sub-agents stay off: a chat on Redline could send its text to the cloud through one.
+- **Characters are written as habits, about 100 words each.** Engines overdo adjectives, and turn any phrase worth remembering into a tic. The order is house style, character, the user's own notes. Notes win on style, never on accuracy or tools.
+- **Tested in a private copy of Open WebUI 0.14.3:** import, undo, switching inside a chat, and which tools each engine is really given. Claude stood in for the engines. In a blind test 97 of 144 answers were matched to the right agent; guessing gives 24.
+- **Not installed yet**, and not heard on the real engines.
+
+## 2026-12-22 (backups, the drive, season packs, the installer: ready, not installed)
+
+- **The laptop fetches the nightly backups too.** MEDIASERVER was the only machine that did, so since 20 December every copy has been on pitwall itself. `docs/backups.md`.
+- **The Workspace as a drive on the laptop, with Samba on pitwall itself**, not in a container: that way it is the server that keeps everyone but DAAN_CANVAS out, whatever the tailnet policy says. It has its own login, because the files belong to the server's admin account. It shares `Documents/pitwall`, as asked; most files the agents make are elsewhere in `Documents`, and widening it is one line. `docs/samba.md`.
+- **Sonarr refuses season packs over 40 GB**, through a custom format. Sonarr's own limits are per minute, and a pack of 25 episodes had stayed within them at 81.2 GB. Single episodes can still add up to as much. `docs/inventory.md`, "Season pack limit".
+- **`bootstrap.sh` restarts or rebuilds only what a changed file belongs to, and refuses an Open WebUI older than the running one.** The copy on GitHub still said 0.14.1 while pitwall ran 0.14.3, and an older one can't open the newer database. It also installs two Workspace build files and a package it had forgotten; without those a rebuild from nothing would have failed. `docs/deployment.md`, "Redeploy / update".
+
 ## 2026-12-22 (phone alerts: one problem, one message)
 
 - **`pitwall-health` is the only sender of phone alerts, and it decides per incident** (owner's to-do, 2026-12-20: one power-off for BIOS work had sent 13 notifications). It runs every minute, knows what depends on what, and sends one alert and one all-clear. The rules are in `deploy/pitwall/health/incidents.py`; `docs/alerts.md` has the numbers.
@@ -14,10 +32,11 @@ Newest first. Each: what, why, consequences.
 
 ## 2026-12-22 (neutral house style, personal notes per user)
 
+- **Not live yet:** it goes in together with the agents.
 - **The house style no longer describes one person.** Where the owner lives, their tone and their preferences moved, word for word where possible, to their own system prompt in Open WebUI. Before this, everyone's chats said the user lives in Gauteng and is technically literate, and Redline told everyone it ran on their own workstation.
   - Order: house style, then the user's notes. The notes win on style, never on accuracy, honesty or tools.
   - Notes that relied on the shared South African context need their own line about it.
-  - Changing the prompt by hand in Open WebUI and in this repo must go together: `owui_config.py` writes the repo's copy over the live one. `--dry-run` says `same` for all three engines when they match.
+  - Changing the prompt by hand in Open WebUI and in this repo must go together: `owui_config.py` writes the repo's copy over the live one. `--dry-run` says `same` for every agent when they match.
 
 ## 2026-12-19 (Open WebUI 0.14.3)
 

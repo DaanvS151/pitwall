@@ -41,7 +41,7 @@ password manager); the newest backup; logins for Oracle Cloud and Tailscale.
 6. **SSH host key changed:** on DAAN_CANVAS `ssh-keygen -R pitwall` (and the tailnet name); on MEDIASERVER remove the
    old `pitwall.tailbd2723.ts.net` line from `C:\Users\MEDIASERVER\.ssh\known_hosts`, then accept the new key once
    (`sftp -i C:\Users\MEDIASERVER\.ssh\pitwall-backup pitbackup@pitwall.tailbd2723.ts.net`, `bye`).
-7. **Repo + backup onto the VM:**
+7. **Repo + backup onto the VM** (in Git Bash, not PowerShell):
    ```bash
    tar -czf - infra deploy/pitwall dashboard | ssh pitwall 'mkdir -p ~/pitwall && tar -xzf - -C ~/pitwall && sed -i "s/\r$//" ~/pitwall/infra/*/*.sh'
    scp "<newest>.tar.gz.age" pitwall:/tmp/
