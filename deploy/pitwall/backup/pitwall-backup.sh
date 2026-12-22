@@ -92,6 +92,7 @@ if [ "${rc[0]}" -gt 1 ] || [ "${rc[1]}" -ne 0 ]; then
   echo "backup FAILED: tar exit ${rc[0]}, age exit ${rc[1]}" >&2
   exit 1
 fi
+sync "$OUT/$NAME.part"        # really on the disk before it gets its name, so a crash can't leave an empty one
 mv "$OUT/$NAME.part" "$OUT/$NAME"
 chgrp pitbackup "$OUT/$NAME"
 chmod 0640 "$OUT/$NAME"

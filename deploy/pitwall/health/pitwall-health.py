@@ -120,8 +120,9 @@ def services():
 
 
 def backups():
-    newest = max([e.stat().st_mtime for e in os.scandir(BACKUPS)
-                  if e.name.startswith("pitwall-") and e.name.endswith(".tar.gz.age")], default=0) if os.path.isdir(BACKUPS) else 0
+    files = [e.stat() for e in os.scandir(BACKUPS) if e.name.startswith("pitwall-") and e.name.endswith(".tar.gz.age")] \
+        if os.path.isdir(BACKUPS) else []
+    newest = max([s.st_mtime for s in files if s.st_size], default=0)     # a crash can leave an empty one: that is no backup
     age_h = (time.time() - newest) / 3600 if newest else 1e9
     yield "backup-age", age_h < BACKUP_MAX_AGE_H, f"newest backup {age_h:.0f} h old" if newest else "no backups found"
 

@@ -405,6 +405,20 @@ def test_no_backup_has_left_the_server():
         (ROOT / "var/lib/pitwall-health/backup-copied.json").unlink()
 
 
+def test_an_empty_backup_is_no_backup():
+    good, empty = (ROOT / f"srv/pitwall-backups/pitwall-202612{d}T2230Z.tar.gz.age" for d in (21, 22))
+    was = good.stat().st_mtime
+    os.utime(good, (time.time() - 40 * 3600,) * 2)
+    empty.touch()
+    try:
+        health()
+        got = phone()
+        assert len(got) == 1 and "newest backup 40 h old" in got[0]["message"], got
+    finally:
+        empty.unlink()
+        os.utime(good, (was, was))
+
+
 def test_dead_mans_switch():
     hits.clear()
     health()
