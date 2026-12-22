@@ -2,6 +2,16 @@
 
 Newest first. Each: what, why, consequences.
 
+## 2026-12-22 (phone alerts: one problem, one message)
+
+- **`pitwall-health` is the only sender of phone alerts, and it decides per incident** (owner's to-do, 2026-12-20: one power-off for BIOS work had sent 13 notifications). It runs every minute, knows what depends on what, and sends one alert and one all-clear. The rules are in `deploy/pitwall/health/incidents.py`; `docs/alerts.md` has the numbers.
+  - **MEDIASERVER is reported after 12 minutes, not two.** This gives up part of 18 December's "I need to know the second this happens" for 20 December's request that outages of 4 and 9 minutes stay silent. One number to change.
+  - **A graphics driver error no longer rings by itself.** If the machine then freezes, the alert says the error came just before; if not, it is in the morning message. GPU transcoding has been off since 18 December, which makes it rarer.
+  - `mediaserver-watch` is gone: `pitwall-health` does its work. MEDIASERVER's scripts publish to a second private topic that Pitwall reads, instead of to the phone.
+  - Reminders every 12 hours are gone. A long outage is listed on Mondays.
+- **Pitwall needs a watcher outside.** MEDIASERVER was the only one, and nothing noticed Pitwall while it was dead. healthchecks.io's free plan does this without a machine at home.
+- **A backup that never leaves the server is now an alert** (after 3 days). From 20 December the nightly copies stayed on pitwall and nothing said so.
+
 ## 2026-12-22 (neutral house style, personal notes per user)
 
 - **The house style no longer describes one person.** Where the owner lives, their tone and their preferences moved, word for word where possible, to their own system prompt in Open WebUI. Before this, everyone's chats said the user lives in Gauteng and is technically literate, and Redline told everyone it ran on their own workstation.

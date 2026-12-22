@@ -44,7 +44,7 @@ logins for Oracle Cloud and Tailscale.
    (the private key goes through a pipe and is never written to the VM's disk)
 8. **Install + restore:** `ssh pitwall 'sudo bash ~/pitwall/infra/pitwall/bootstrap.sh --restore /root/restore'`.
    It installs packages, the backup account, stack files, secrets, the 40 GB Workspace volume, data, host services
-   (backup; health alerts incl. the OpenRouter budget alert; mediaserver-watch; the daily health agent and its venv;
+   (backup; phone alerts; the daily health agent and its venv;
    Workspace firewall; dashboard; automatic security updates with the 02:00 UTC reboot window), Tailscale Serve (443 → Open WebUI, 8443 → dashboard), then
    builds and starts the containers.
 9. **Check:**

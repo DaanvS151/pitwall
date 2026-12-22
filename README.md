@@ -20,8 +20,7 @@ Open: <https://pitwall.tailbd2723.ts.net> · Dashboard: <https://pitwall.tailbd2
   - image generation (Muse Image 2);
   - **Shakedown**, a per-chat tool for the MEDIASERVER media stack (actions need an approval).
 - **Running it:**
-  - a daily AI health check (09:00 SAST) plus instant phone alerts (ntfy), including one at 95% of the OpenRouter
-    budget;
+  - phone alerts (one per problem, one when it's over) and a daily AI health check at 09:00 SAST;
   - nightly encrypted backups to Google Drive (restore-tested);
   - infrastructure as code with drift checks;
   - automatic security updates on pitwall;
@@ -37,6 +36,7 @@ Open: <https://pitwall.tailbd2723.ts.net> · Dashboard: <https://pitwall.tailbd2
 | [docs/deployment.md](docs/deployment.md) | How Pitwall is deployed and configured: engines, abilities, settings |
 | [docs/rebuild.md](docs/rebuild.md) | Rebuilding the pitwall VM from scratch |
 | [docs/backups.md](docs/backups.md) | Backups, encryption keys, restore steps |
+| [docs/alerts.md](docs/alerts.md) | Phone alerts: what you get, quiet time, installing them |
 | [docs/health-agent.md](docs/health-agent.md) | The daily AI health check |
 | [docs/shakedown.md](docs/shakedown.md) | Shakedown: the media-server tool (tools, safety, operating it) |
 | [docs/workstation-engine.md](docs/workstation-engine.md) | Redline's engine (Strata) on WORKSTATION: setup, tuning, restore |
@@ -51,7 +51,7 @@ Open: <https://pitwall.tailbd2723.ts.net> · Dashboard: <https://pitwall.tailbd2
 | Folder | What |
 | --- | --- |
 | `deploy/pitwall/` | The pitwall VM: Docker Compose (Open WebUI, Workspace, search and image routers), Workspace image (officekit, OCR, skills), health checks and agent, backup, Workspace firewall, branding build |
-| `deploy/mediaserver/` | MEDIASERVER's Pitwall tasks: backup pull, Pitwall watch, crash and GPU alerts |
+| `deploy/mediaserver/` | MEDIASERVER's Pitwall tasks: backup pull, shutdown note, crash and GPU alerts |
 | `deploy/workstation/` | WORKSTATION: Strata launch and config, engine switch, benchmarks |
 | `infra/pitwall/` | `bootstrap.sh` (install, and `--check` for drift), security-update settings |
 | `infra/oracle/` | VM launch script, cloud-init, security lists, Oracle-side check |

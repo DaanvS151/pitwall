@@ -1,7 +1,7 @@
 # MEDIASERVER: after a restart, say on the phone whether it crashed or lost power, and when the last GPU error was.
 # Run at logon (auto-logon is on) by the scheduled task "Pitwall - crash alert".
 # Lives at C:\Users\MEDIASERVER\pitwall-backup\crash-alert.ps1 (source: Pitwall repo, deploy/mediaserver/).
-# The pitwall watch (mediaserver-watch) already says "not answering" and "back"; this adds why. A clean restart sends nothing.
+# Pitwall itself says that MEDIASERVER is down and back (docs/alerts.md); this adds why. A clean restart sends nothing.
 $ErrorActionPreference = 'Stop'
 $Here   = 'C:\Users\MEDIASERVER\pitwall-backup'
 $Notify = 'C:\Users\MEDIASERVER\docker\scripts\notify.ps1'

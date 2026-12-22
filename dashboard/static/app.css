@@ -72,6 +72,20 @@ main { max-width: 1180px; margin: 0 auto; padding: 22px 20px 56px; }
 .verdict .resets { text-align: right; color: var(--ink3); font-size: 13px; line-height: 1.6; white-space: nowrap; }
 .verdict .resets b { color: var(--ink2); font-weight: 600; }
 
+/* ---- alerts ------------------------------------------------------------------------------------- */
+.al p { margin: 6px 0 0; } .al .muted { font-size: 13px; }
+.al-machines { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 28px; }
+.al-hd { display: flex; align-items: center; gap: 10px; } .al-hd .pill { margin-left: auto; }
+.al-open { color: var(--ink2); font-size: 14px; } .al-open b { color: var(--ink); font-weight: 650; }
+.al-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.al-btn { min-height: 44px; padding: 8px 16px; border-radius: 12px; border: 1px solid var(--line2); background: var(--s2); cursor: pointer; }
+.al-btn:hover { border-color: var(--ink3); } .al-btn:disabled { opacity: .5; cursor: default; }
+.al-btn:focus-visible { outline: 2px solid var(--ok); outline-offset: 2px; }
+.al-say { color: var(--ok); font-size: 14px; }
+.al-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; font-size: 14px; color: var(--ink2); }
+.al-list .muted { margin-right: 10px; font-variant-numeric: tabular-nums; }
+@media (max-width: 700px) { .al-machines { grid-template-columns: 1fr; } }
+
 /* ---- logos --------------------------------------------------------------------------------- */
 .logo { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; flex: none;
   background: var(--s2); border: 1px solid var(--line2); overflow: hidden; }

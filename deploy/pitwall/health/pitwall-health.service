@@ -1,8 +1,15 @@
 [Unit]
-Description=Pitwall health check (alerts to the phone via ntfy)
+Description=Pitwall health check: measures, decides, sends the phone alerts
 After=docker.service tailscaled.service
 
 [Service]
 Type=oneshot
 ExecStart=/usr/bin/python3 /usr/local/sbin/pitwall-health
+Environment=PYTHONDONTWRITEBYTECODE=1
+StateDirectory=pitwall-health
+StateDirectoryMode=0700
+# view.json in here is what the dashboard shows
+RuntimeDirectory=pitwall-health
+RuntimeDirectoryPreserve=yes
+TimeoutStartSec=3min
 Nice=10

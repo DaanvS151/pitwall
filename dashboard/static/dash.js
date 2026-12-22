@@ -106,7 +106,7 @@ function table(head, rows) {
 
 // ---- verdict ---------------------------------------------------------------------------------
 function verdict(d, gates) {
-  const items = [];
+  const items = alertItems(d.alerts);
   for (let g of Object.values(gates)) {
     if (g.state === "green") continue;
     let msg;
@@ -120,9 +120,9 @@ function verdict(d, gates) {
   }
   for (const [name, s] of Object.entries(d.sources || {}))
     if (s.error && !(name === "engine" && /off/i.test(s.error))) items.push({ state: "grey", msg: `${name} data: ${s.error}` });
-  const st = worst(items.map((i) => i.state));
+  const st = worst(items.filter((i) => !i.quiet).map((i) => i.state));
   const v = $("verdict"); v.dataset.state = st; v.replaceChildren();
-  const head = st === "green" ? "All clear" : st === "red" ? "Something needs you now"
+  const head = st === "green" ? (items.length ? "Nothing new" : "All clear") : st === "red" ? "Something needs you now"
     : st === "amber" ? `Heads up: ${items.filter((i) => i.state !== "grey").length || items.length} thing${items.length > 1 ? "s" : ""} to watch`
     : "Some data is missing";
   const g = gates;
@@ -601,14 +601,15 @@ async function wsChip() {
     $("ws").dataset.state = j.state || "unknown"; $("ws-state").textContent = j.state === "On" ? "online" : j.state === "Off" ? "off" : "?";
   } catch { $("ws-state").textContent = "?"; }
 }
-let busy = false;
+let busy = false, shown = null;          // shown: what the headline was made from (alerts.js refreshes its part)
 async function load(refresh) {
   if (busy) return; busy = true;
   try {
     const r = await fetch("/api/summary" + (refresh ? "?refresh=oracle" : ""), { cache: "no-store" });
     const d = await r.json();
     const gates = Object.fromEntries((d.gates || []).map((g) => [g.id, g]));
-    verdict(d, gates); fuel(d, gates); oracle(d, gates); systems(d); redline(d); usage(d, gates); footer(d);
+    shown = [d, gates];
+    verdict(d, gates); alertsPanel(d.alerts); fuel(d, gates); oracle(d, gates); systems(d); redline(d); usage(d, gates); footer(d);
     $("updated").textContent = "Updated " + new Date().toLocaleTimeString("en-ZA", { hour: "2-digit", minute: "2-digit" });
   } catch (err) {
     $("updated").textContent = "Couldn't load: " + err.message;
