@@ -603,9 +603,9 @@ def summary_lines(st: dict, now: float) -> list[str]:
     lines = small_things(st, now)
     lines += [f"{spec(n).label} has been switched off since {clock(p['at'], now)}." for n, p in st["planned"].items() if switched_off(st, n)]
     for inc in st["incidents"]:
-        _, title, since = about(st, inc)
-        lines.append(f"Still open: {title} since {clock(since, now)}"
-                     + (" (quiet)" if quiet_now(st, inc["area"], now) else "") + ".")
+        hushed, (_, title, since) = quiet_now(st, inc["area"], now), about(st, inc)
+        if inc["told"] or hushed:                       # otherwise its own alert is still to come
+            lines.append(f"Still open: {title} since {clock(since, now)}{' (quiet)' if hushed else ''}.")
     return lines
 
 

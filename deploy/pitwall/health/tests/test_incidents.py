@@ -374,6 +374,15 @@ def test_a_busy_hour_only_delays_the_morning_summary():
     assert st["short"] and st["summary_day"] == "", st
 
 
+def test_the_summary_does_not_replace_an_alert():
+    """Quiet time ends while Tailscale is off, so MEDIASERVER can't be checked. Its alert follows when Tailscale is back."""
+    out, _ = sim(330, {**host(30, 400), "tailscale": [(80, 260)], "shakedown": []}, do=[(20, lambda st, now: inc.quiet(st, now, "mediaserver", 90))],
+                 st=inc.new_state())
+    assert not any("MEDIASERVER is down" in x["message"] for x in out if x["kind"] == "summary"), out
+    assert titles(out, False) == ["Pitwall is off your private network", "Pitwall is reachable again", "MEDIASERVER is down"] \
+        or titles(out, False) == ["Pitwall is off your private network", "MEDIASERVER is down", "Pitwall is reachable again"], titles(out)
+
+
 def test_a_late_all_clear_is_left_out_when_there_is_a_new_alert():
     st, now = inc.new_state(), T0
     st["sent"] = [now] * inc.MAX_AN_HOUR                                      # too many messages, so this one waits for the summary
@@ -473,7 +482,7 @@ class Owner:
                 assert now - max(up, q["from"]) <= (inc.SETTLED if up > q["from"] else inc.DAY) + M, (self.seed, m, area, "is still quiet")
 
 
-FOUND = (74, 180, 188, 233, 236, 288, 318, 383, 421, 456)       # each of these found a mistake once
+FOUND = (74, 180, 188, 233, 236, 283, 288, 318, 383, 421, 456)       # each of these found a mistake once
 
 
 def random_run(seed):
