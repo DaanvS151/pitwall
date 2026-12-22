@@ -4,6 +4,7 @@ import json
 import os
 import pathlib
 import random
+import re
 import sys
 from datetime import datetime
 
@@ -17,9 +18,10 @@ PITWALL = ["tailscale", "service:docker", "container:open-webui", "open-webui-ht
 
 
 def sim(minutes, down=None, events=(), do=(), names=("mediaserver", "shakedown", *PITWALL), st=None, sending=lambda m: True,
-        off=lambda m: False, start=T0):
+        off=lambda m: False, start=T0, watch=None):
     """Run minute by minute. down: {check: [(from, to), ...]} in minutes. events: [(minute, title, text)].
-    do: [(minute, function(state, now))]. off(m): this script isn't running. Returns (messages, state)."""
+    do: [(minute, function(state, now))]. off(m): this script isn't running. watch(state, now, minute, messages) looks on.
+    Returns (messages, state)."""
     st = st or {**inc.new_state(), "summary_day": "2026-12-20"}
     out = []
     for m in range(minutes):
@@ -37,11 +39,13 @@ def sim(minutes, down=None, events=(), do=(), names=("mediaserver", "shakedown",
         if sending(m):
             out += [{**x, "m": m} for x in st["outbox"]]
             st["outbox"] = []
+        if watch:
+            watch(st, now, m, out)
     return out, st
 
 
-def titles(out):
-    return [x["title"] for x in out]
+def titles(out, summary=True):
+    return [x["title"] for x in out if summary or x["kind"] != "summary"]
 
 
 def host(a, b):
@@ -132,8 +136,8 @@ def test_an_old_note_excuses_nothing():
 def test_the_machine_is_back_but_plex_is_not():
     ev = [(65, "Media server problem", "Failing: Plex"), (200, "Media server OK again", "Recovered: Plex")]
     out, _ = sim(400, host(30, 61), ev)
-    assert titles(out) == ["MEDIASERVER is down", "MEDIASERVER is back, but Plex isn't", "MEDIASERVER is back"], titles(out)
-    assert out[2]["m"] >= 200
+    assert titles(out) == ["MEDIASERVER is down", "MEDIASERVER is back, but Plex isn't", "Plex is back"], titles(out)
+    assert "06:30 to 07:01 (31 min)" in out[1]["message"] and out[1]["priority"] == inc.NORMAL and out[2]["m"] >= 200, out[1:]
 
 
 def test_plex_alone():
@@ -200,7 +204,7 @@ def test_unrelated_problems_are_separate():
 def test_what_fails_together_is_told_together():
     out, _ = sim(300, {"container:search-router": [(30, 100)], "container:open-terminal": [(33, 102)]})
     assert titles(out) == ["Web search is down", "Web search is back"], titles(out)
-    assert "Also failing: the Workspace." in out[0]["message"] and "The Workspace works again." in out[1]["message"], out
+    assert "Also failing: the Workspace." in out[0]["message"] and "Also fine again: the Workspace." in out[1]["message"], out
 
 
 def test_the_budget_alerts_at_once():
@@ -243,14 +247,99 @@ def test_other_messages_are_passed_on():
 
 
 def test_never_a_flood():
-    out, st = sim(100, {}, [(30 + i // 5, f"Something new {i}", "x") for i in range(40)])
-    assert len(out) == inc.MAX_AN_HOUR and "rest waits" in out[-1]["message"] and len(st["summary"]) == 32
+    many = [(30 + i // 5, f"Something new {i}", "x") for i in range(40)]
+    out, st = sim(89, {}, many)
+    assert len(out) == inc.MAX_AN_HOUR and "The rest waits" in out[-1]["message"] and len(st["summary"]) == 32
+    out, _ = sim(300, {**host(40, 100), "container:search-router": [(40, 200)]}, many)      # an outage is never held back
+    assert titles(out)[8:] == ["MEDIASERVER is down", "Web search is down", "MEDIASERVER is back", "Web search is back"], titles(out)
+    assert [x["m"] for x in out[8:10]] == [52, 90], out[8:10]                               # a normal alert waits for room
 
 
 def test_a_check_that_goes_silent_gets_no_all_clear():
-    out, st = sim(4 * 24 * 60, {}, [(30, "Oracle relay DOWN", "")])
+    out, st = sim(16 * 24 * 60, {}, [(30, "Oracle relay DOWN", "")])
     assert titles(out)[0] == "Streaming away from home is down" and not any("works again" in t for t in titles(out)), titles(out)
     assert st["incidents"] == []
+
+
+def test_the_scripts_only_report_changes():
+    """Four days without a word about Plex means it is still down (2026-12-22: it was forgotten after two)."""
+    ev = [(30, "Media server problem", "Failing: Plex"), (4 * 24 * 60, "Media server OK again", "Recovered: Plex")]
+    out, _ = sim(4 * 24 * 60 + 60, {}, ev)
+    assert titles(out)[0] == "Plex is down on MEDIASERVER" and titles(out)[-1] == "Plex is back" and len(out) == 3, titles(out)
+
+
+# Found by reading the rules critically on 2026-12-22, before they went live: cases in which an outage would have been silent.
+
+def test_a_second_outage_while_something_is_still_broken():
+    twice = [(130, 190), (490, 1090)]
+    out, st = sim(1500, {"mediaserver": twice, "shakedown": twice}, [(131, "Oracle relay DOWN", ""), (1300, "Oracle relay back", "")])
+    but = "MEDIASERVER is back, but streaming away from home isn't"
+    assert titles(out) == ["MEDIASERVER is down", but, "MEDIASERVER is down", but, "Streaming away from home works again"], titles(out)
+    assert [x["m"] for x in out[1:4]] == [210, 502, 1110] and st["incidents"] == [], [x["m"] for x in out]
+    out, _ = sim(3000, {"container:search-router": [(30, 100), (1500, 1600)], "container:open-terminal": [(31, 2900)]})
+    assert titles(out, False) == ["Web search is down", "Web search is back, but the Workspace isn't", "Web search is down",
+                                  "Web search is back", "The Workspace is back"], titles(out)
+
+
+def test_what_starts_after_the_alert_gets_its_own():
+    chat = {"container:open-webui": [(30, 500)], "open-webui-http": [(30, 500)]}
+    out, _ = sim(300, {**chat, "service:pitwall-workspace-firewall": [(40, 400)]}, names=[*PITWALL, "service:pitwall-workspace-firewall"])
+    assert titles(out) == ["Pitwall chat is down", "The Workspace firewall is off"] and out[1]["m"] == 46, titles(out)
+    out, _ = sim(300, {"service:pitwall-dash": [(30, 60)], "backup-age": [(40, 250)]}, names=["service:pitwall-dash", "backup-age"])
+    assert titles(out) == ["The dashboard is down", "Pitwall hasn't been backed up", "The dashboard is back", "Pitwall is backed up again"]
+
+
+def test_a_small_fault_does_not_keep_it_quiet():
+    """Installed while MEDIASERVER was already down: that outage counts as known, and the machine is quiet."""
+    st = {**inc.new_state(), "summary_day": "2026-12-20"}
+    st["checks"]["mediaserver"] = {"bad": T0 - 86400, "good": None, "back": 0, "detail": "x", "read": T0}
+    st["incidents"] = [{"id": 1, "area": "mediaserver", "checks": ["mediaserver"], "from": T0 - 86400, "told": T0 - 86400, "priority": 5}]
+    inc.quiet(st, T0, "mediaserver", None, "already known")
+    out, st = sim(1300, {"mediaserver": [(0, 300), (900, 1100)], "shakedown": [(0, 5000)]}, st=st)
+    assert titles(out) == ["MEDIASERVER is back, but Shakedown isn't", "MEDIASERVER is down", "MEDIASERVER is back, but Shakedown isn't"], titles(out)
+    assert out[0]["m"] == 360 and "Quiet time is over" in out[0]["message"] and st["quiet"] == {}, out[0]
+    # Pitwall: the backups haven't left the server for days, and somebody taps "I'm working on it"
+    out, _ = sim(3000, {"backup-copy": [(10, 5000)], "container:open-webui": [(2000, 2100)]}, names=[*PITWALL, "backup-copy"],
+                 do=[(60, lambda st, now: inc.quiet(st, now, "pitwall"))])
+    assert titles(out, False) == ["Pitwall's backups aren't leaving the server", "Pitwall chat is down", "Pitwall chat is back"], titles(out)
+
+
+def test_what_is_said_when_quiet_time_runs_out():
+    tap = [(5, lambda st, now: inc.quiet(st, now, "mediaserver", 180))]
+    out, _ = sim(400, {"mediaserver": [(10, 60)], "shakedown": [(10, 350)]}, do=tap)
+    assert titles(out) == ["Shakedown isn't answering", "Shakedown answers again"] and out[0]["m"] == 185, titles(out)
+    assert out[0]["message"].startswith("Quiet time is over") and "Since 07:00" in out[0]["message"], out[0]["message"]
+    three = {n: [(20, 900)] for n in ("container:open-webui", "service:pitwall-workspace-firewall", "disk")}
+    out, _ = sim(400, three, names=[*PITWALL, *three], do=[(5, lambda st, now: inc.quiet(st, now, "pitwall", 180))])
+    assert len(out) == 1 and all(x in out[0]["title"] + out[0]["message"] for x in ("chat", "the Workspace firewall", "Pitwall's disk")), out
+    # told, then quiet; it came back in between and is down again when quiet time ends
+    out, _ = sim(300, {"mediaserver": [(10, 60), (100, 290)], "shakedown": [(10, 60), (100, 290)]},
+                 do=[(30, lambda st, now: inc.quiet(st, now, "mediaserver", 180))])
+    assert titles(out)[:2] == ["MEDIASERVER is down"] * 2 and out[1]["m"] == 210 and "since 07:40" in out[1]["message"], out
+
+
+def test_a_shutdown_note_is_for_one_outage():
+    off = [(5, 9), (17, 400)]                                       # switched off, back, and frozen eight minutes later
+    out, _ = sim(300, {"mediaserver": off, "shakedown": off}, [(4, "MEDIASERVER is shutting down", "off")])
+    assert titles(out) == ["MEDIASERVER is down"] and out[0]["m"] == 29, (titles(out), out and out[0]["m"])
+
+
+def test_two_faults_at_once_do_not_hide_a_third():
+    names, search = [*PITWALL, "workspace-mount"], {"container:search-router": [(30, 200)]}
+    out, _ = sim(300, {"workspace-mount": [(29, 290)], "service:docker": [(30, 60)], **search}, names=names)
+    assert titles(out) == ["The Workspace disk is missing", "Web search is down", "Web search is back", "The Workspace disk is back"], titles(out)
+    assert "Docker" in out[0]["message"], out[0]
+    out, _ = sim(300, {"workspace-mount": [(31, 290)], "service:docker": [(30, 60)], **search}, names=names)
+    assert titles(out) == ["Everything on Pitwall has stopped", "Docker is fine again, but the Workspace disk isn't",
+                           "The Workspace disk is back"], titles(out)
+    assert "Also failing: web search" in out[1]["message"] and "Also fine again: the Workspace and web search." in out[2]["message"], out[1:]
+
+
+def test_the_dashboard_shows_what_is_wrong_now():
+    down = {"mediaserver": [(10, 60)], "shakedown": [(10, 350)]}
+    st = sim(100, down, do=[(5, lambda st, now: inc.quiet(st, now, "mediaserver"))])[1]
+    shown = inc.view(st, T0 + 100 * M)["areas"]["mediaserver"]["incidents"]
+    assert [x["title"] for x in shown] == ["Shakedown isn't answering"] and "Shakedown" in inc.summary_lines(st, T0 + 100 * M)[0], shown
 
 
 def test_the_health_check_carries_the_summary():
@@ -272,11 +361,59 @@ def test_wording():
         assert s.title and s.over and s.label and all(n in inc.CHECKS or n == "stack:Plex" for n in s.needs), name
 
 
+class Owner:
+    """Somebody who only sees the phone, and what they believe is wrong. Checked every minute: whatever has been wrong for long
+    enough, they know about; no alert is about something that is fine; and quiet time ends."""
+
+    def __init__(self, seed):
+        self.seed, self.wrong = seed, set()
+
+    def reads(self, x, checks):
+        """The words of one message, nothing else: what it says is wrong, and what it says is fine again."""
+        named = lambda y: {w[0].lower() + w[1:] for w in re.split(", | and ", y)}
+        fine, wrong = set(), set()
+        for y in x["message"].splitlines():
+            if y.startswith("Also fine again: "):
+                fine |= named(y[len("Also fine again: "):-1])
+            if y.startswith("Also failing: "):
+                wrong |= named(y[len("Also failing: "):-1])
+        for s in checks:
+            label = s.label[0].lower() + s.label[1:]
+            if s.over and x["title"].startswith((s.over, f"{inc.upper(s.label)} is fine again")) or s.over and f" {s.over}" in x["message"]:
+                fine.add(label)
+            if self.about(x, s):
+                wrong.add(label)
+        self.wrong = self.wrong - fine | wrong
+
+    @staticmethod
+    def about(x, s):
+        return x["title"] == s.title or x["title"].endswith(f", but {s.label} isn't")
+
+    def watch(self, st, now, m, out):
+        checks = {n: inc.spec(n) for n in st["checks"]}
+        for x in [x for x in out[-20:] if x["m"] == m]:
+            if x["kind"] == "alert" and x["inc"]:
+                assert any(self.about(x, s) for n, s in checks.items() if inc.bad(st, n)), (self.seed, "an alert, and it is fine", x)
+            self.reads(x, checks.values())
+        members = [n for i in st["incidents"] for n in i["checks"]]
+        assert len(members) == len(set(members)), (self.seed, m, "one check in two incidents", members)
+        full = len([t for t in st["sent"] if now - t < 3600]) >= inc.MAX_AN_HOUR
+        for n, s in checks.items():
+            if s.priority > inc.SUMMARY and inc.due(st, n, now) and not inc.quiet_now(st, s.area, now):
+                assert s.label[0].lower() + s.label[1:] in self.wrong or (full and s.priority < inc.HIGH), \
+                    (self.seed, m, n, "is wrong and nobody was told")
+        for area, q in st["quiet"].items():
+            up = inc.fine_since(st, inc.MACHINE[area])
+            if q["until"] is None and up is not None:
+                assert now - max(up, q["from"]) <= (inc.SETTLED if up > q["from"] else inc.DAY) + M, (self.seed, m, area, "is still quiet")
+
+
 def random_run(seed):
     """Whatever happens: no alert without cause, no all-clear without an alert, no silence about a long outage."""
     r = random.Random(seed)
     span = 3 * 24 * 60
-    names = ["mediaserver", "shakedown", *PITWALL]
+    names = ["mediaserver", "shakedown", *PITWALL, "service:pitwall-workspace-firewall", "service:pitwall-dash", "workspace-mount",
+             "backup-copy"]
     down = {}
     for n in names:
         t = 0
@@ -291,12 +428,16 @@ def random_run(seed):
              ("Oracle relay back", ""), ("Mediaserver is DOWN", ""), ("MEDIASERVER is shutting down", "off"),
              ("MEDIASERVER is shutting down", "restart"), ("MEDIASERVER crashed and restarted", "It crashed."), ("Hello", "x"), ("", "")]
     events = [(r.randint(0, span), *r.choice(kinds)) for _ in range(r.randint(0, 40))]
-    quiets, do = [], []
-    for _ in range(r.randint(0, 3)):
-        t, mins = r.randint(0, span), r.choice([None, 30, 240])
-        do.append((t, lambda st, now, mins=mins: inc.quiet(st, now, "mediaserver", mins)))
-        quiets.append((t, t + (mins or span)))
-    out, st = sim(span + 2 * 24 * 60, down, events + [(span + 60, "Media server OK again", "Recovered: Plex"), (span + 60, "Oracle relay back", "")], do, names)
+    do = []
+    for _ in range(r.randint(0, 5)):
+        area, mins = r.choice(list(inc.AREAS)), r.choice([None, None, 30, 240])
+        do.append((r.randint(0, span), lambda st, now, a=area, x=mins: inc.quiet(st, now, a, x)))
+        if r.random() < 0.3:
+            do.append((r.randint(0, span), lambda st, now, a=area: inc.resume(st, now, a)))
+    end = [(span + 60, "Media server OK again", "Recovered: Plex"), (span + 60, "Oracle relay back", "")]
+    owner = Owner(seed)
+    out, st = sim(span + 2 * 24 * 60, down, events + end, do, names, watch=owner.watch)
+    assert not owner.wrong, (seed, "everything is fine, but the owner was never told so", owner.wrong)
     told, cleared = set(), set()
     for x in out:
         if x["kind"] == "alert" and x["inc"]:
@@ -305,19 +446,13 @@ def random_run(seed):
             assert x["inc"] in told and x["inc"] not in cleared, (seed, x)
             cleared.add(x["inc"])
         assert x["message"] is not None and x["title"], (seed, x)
-        assert len(x["title"]) < 70 and "None" not in x["title"] + x["message"], (seed, x)
+        assert len(x["title"]) < 75 and "None" not in x["title"] + x["message"], (seed, x)
         if x["kind"] == "alert" and "MEDIASERVER is down" == x["title"]:
             assert any(a <= x["m"] < b and x["m"] - a >= 12 for a, b in down["mediaserver"]), (seed, x)
-    for i in range(0, len(out)):
-        assert sum(1 for x in out if 0 <= x["m"] - out[i]["m"] < 60) <= inc.MAX_AN_HOUR, seed
-    for a, b in down.get("mediaserver", []):
-        excused = any(q0 - 1 <= b and q1 >= a for q0, q1 in quiets) or any(abs(e[0] - a) <= 16 and "shutting" in e[1] for e in events) \
-            or any(x < b + 20 and y > a - 20 for x, y in down.get("tailscale", []))
-        if b - a >= 13 and not excused:
-            said = [x["m"] for x in out if "MEDIASERVER is down" in x["title"]]
-            still = [i for i in said if i < a]                      # part of an incident that was already open
-            assert any(a <= m <= a + 13 for m in said) or still, (seed, a, b, titles(out))
-    assert st["incidents"] == [], (seed, st["incidents"])
+    calm = [x for x in out if not (x["kind"] == "alert" and x["priority"] >= inc.HIGH)]
+    for i in calm:
+        assert sum(1 for x in calm if 0 <= x["m"] - i["m"] < 60) <= inc.MAX_AN_HOUR, seed
+    assert st["incidents"] == [] and st["quiet"] == {}, (seed, st["incidents"], st["quiet"])
     return len(out)
 
 

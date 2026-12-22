@@ -8,6 +8,7 @@ Add test names to run only those. Each test runs in a process of its own, four a
 Time passes by moving every time in the state file back (later()), so the script itself runs on the real clock.
 """
 import concurrent.futures
+import contextlib
 import http.server
 import json
 import os
@@ -19,6 +20,7 @@ import sys
 import tempfile
 import threading
 import time
+import traceback
 import urllib.request
 
 HERE = pathlib.Path(__file__).resolve().parent.parent
@@ -60,13 +62,15 @@ elif me == "journalctl":
 
 class Ntfy(http.server.BaseHTTPRequestHandler):
     """As much of ntfy as this needs: publish as JSON, poll with an inclusive "since"."""
-    log = []
+    log, slow = [], 0
 
     def do_POST(self):
         d = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         m = {"id": f"id{len(self.log)}", "time": int(time.time()), "event": "message", **d}
         self.log.append(m)
-        self.reply(json.dumps(m))
+        time.sleep(self.slow)
+        with contextlib.suppress(OSError):              # nobody is waiting for it any more
+            self.reply(json.dumps(m))
 
     def do_GET(self):
         topic, since = self.path.split("/")[1], self.path.split("since=")[1]
@@ -281,6 +285,34 @@ def test_ntfy_unreachable_then_back():
     assert titles() == ["Web search is down"]
 
 
+def test_ntfy_answers_too_late():
+    """It has the message, only its answer is late. Sending it again every minute would be the old flood (2026-12-22)."""
+    if os.environ.get("NTFY_BIN"):
+        return
+    health()
+    world(stopped={"search-router": "exited"})
+    health()
+    later(7)
+    Ntfy.slow = 1
+    assert "notify failed: TimeoutError" in health(code=1, PITWALL_NTFY_WAIT="0.2")
+    health()
+    health()
+    assert titles() == ["Web search is down"]
+    Ntfy.slow = 0
+    world(stopped={})
+    health()
+    later(8)
+    health()
+    assert titles() == ["Web search is back"] and json.loads(STATE.read_text())["outbox"] == []
+
+
+def test_a_state_file_that_is_no_state():
+    for damage in (b"[1, 2]", b"null", b"\xff\xfe\x00", b"7"):
+        STATE.write_bytes(damage)
+        out = health()
+        assert "starting again" in out and json.loads(STATE.read_text())["checks"], (damage, out)
+
+
 def test_old_state_is_taken_over_once():
     old = ROOT / "var/lib/pitwall-health"
     t = int(time.time())
@@ -314,7 +346,7 @@ def test_quiet_from_the_command_line():
     assert "Watching MEDIASERVER again" in health("resume", "MEDIASERVER")
     health()
     assert titles() == ["MEDIASERVER is down"], "still down, and now it may be said"
-    assert "until it has been fine for an hour" in health("quiet", "mediaserver")
+    assert "until it has been back for an hour" in health("quiet", "mediaserver")
     health("quiet", "toaster", code=2)
     health("nonsense", code=2)
 
@@ -373,15 +405,15 @@ def test_a_broken_check_stops_nothing():
     try:
         out = health()
         assert "self:the backups: it stopped with FileNotFoundError" in out, out
+        later(31)
+        health()
+        assert titles() == ["Pitwall can't check the backups"]
         world(stopped={"open-webui": None}, chat=False)
         health()
         later(7)
         health()
         got = phone()
-        assert [m["title"] for m in got] == ["Pitwall chat is down"], got
-        later(31)
-        health()
-        assert titles() == ["Pitwall can't check the backups"]
+        assert [m["title"] for m in got] == ["Pitwall chat is down"] and "Also failing: the check of the backups" in got[0]["message"], got
     finally:
         link.unlink()
     world(stopped={}, chat=True)
@@ -469,7 +501,7 @@ def test_a_full_disk():
     later(7)
     health(PITWALL_DISK_PCT="0")
     got = phone()
-    assert [m["title"] for m in got] == ["Pitwall's disk is filling up"] and "Also failing: the Workspace disk" in got[0]["message"], got
+    assert [m["title"] for m in got] == ["Pitwall's disk is filling up"] and "Also failing: the Workspace's free space" in got[0]["message"], got
 
 
 def one(name):
@@ -480,7 +512,8 @@ def one(name):
             fresh()
             globals()[name]()
     except AssertionError as e:
-        return f"FAIL {name} {str(e)[:900]}"
+        where = traceback.extract_tb(e.__traceback__)[-1]
+        return f"FAIL {name} (line {where.lineno}: {where.line}) {str(e)[:900]}"
     finally:
         stop()
 

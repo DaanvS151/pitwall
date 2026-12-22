@@ -31,10 +31,10 @@ function alertsPanel(a) {
       h("div", { class: "al-hd" }, h("b", { text: AL_NAMES[id] }), pill(state, label)),
       open.map((i) => h("p", { class: "al-open" }, h("b", { text: `${i.title}, since ${alTime(i.since)}. ` }), i.text)),
       !open.length && !q && h("p", { class: "muted", text: m.switched_off ? "It said it was switching off, so this is no alarm." : "Nothing open." }),
-      q && h("p", { class: "muted", text: "No alerts until " + (q.until ? alTime(q.until) : "it has been fine for an hour") + "." }),
+      q && h("p", { class: "muted", text: "No alerts until " + (q.until ? alTime(q.until) : "it has been back for an hour") + "." }),
       h("div", { class: "al-btns" }, q
         ? btn("Watch it again", { action: "resume", area: id })
-        : [btn("I'm working on it", { action: "quiet", area: id, minutes: null }, "No alerts until it has been fine for an hour"),
+        : [btn("I'm working on it", { action: "quiet", area: id, minutes: null }, "No alerts until it has been back for an hour"),
            btn("Quiet for 3 hours", { action: "quiet", area: id, minutes: 180 })]));
   };
   const rows = (list) => h("ul", { class: "al-list" }, list);

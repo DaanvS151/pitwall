@@ -1,5 +1,7 @@
 # Phone alerts
 
+**On 22 December 2026: ready, not installed.** None of this works until you have done "Installing it" below.
+
 One problem sends one alert, and one all-clear when it is over. `pitwall-health` on pitwall decides this; nothing else
 should write to your phone.
 
@@ -19,16 +21,20 @@ rules sends two if you do nothing, and none if you say beforehand that you're wo
 | Something on Pitwall fails (chat, Workspace, disk, firewall, backup, budget) | One alert after about 6 minutes (budget and backup: at once) |
 | Small things: a search feed failing, a short outage, a graphics driver error | One silent message at 09:20, only if there is something |
 
-Never more than 8 messages an hour, whatever happens. A long outage isn't repeated; it is listed on Mondays.
+If something else on the same machine is still wrong when the first thing works again, one message says so: "MEDIASERVER is
+back, but Plex isn't".
+
+Never more than 8 messages an hour, except loud ones, such as MEDIASERVER or chat going down. A long outage isn't
+repeated; it is listed on Mondays.
 
 ## Working on a machine
 
 Best is to say so first. Open the dashboard (<https://pitwall.tailbd2723.ts.net:8443>), and under **Alerts** press
-**I'm working on it**. That machine is silent until it has been fine for an hour, so you can't forget to switch it back
-on. **Quiet for 3 hours** is a fixed time. From a terminal:
+**I'm working on it**. That machine is silent until it has been back for an hour, so you can't forget to switch it back
+on. If it never went down, the silence ends after a day at most. **Quiet for 3 hours** is a fixed time. From a terminal:
 
 ```bash
-sudo pitwall-health quiet mediaserver            # until it has been fine for an hour
+sudo pitwall-health quiet mediaserver            # until it has been back for an hour
 sudo pitwall-health quiet mediaserver 3h BIOS    # for 3 hours
 sudo pitwall-health resume mediaserver           # watch it again now
 ```
@@ -60,12 +66,13 @@ retires the old `mediaserver-watch` again.
    healthchecks.io tells you. Until then the dashboard says that nothing outside is watching.
 2. **When MEDIASERVER is back: send its alerts to Pitwall instead of your phone.** On the laptop, in PowerShell:
    ```powershell
-   ssh mediaserver "copy docker\alerts-topic.txt docker\alerts-topic.phone.txt"
+   ssh mediaserver "copy docker\alerts-topic.txt pitwall-backup\alerts-topic.phone.txt"
    cmd /c "ssh pitwall sudo cat /etc/pitwall/events-topic > %TEMP%\t.txt"
    scp $env:TEMP\t.txt mediaserver:docker/alerts-topic.txt; del $env:TEMP\t.txt
    ```
    Then at healthchecks.io, remove the ntfy integration from the old `Mediaserver` check (Pitwall measures that itself).
-   Undo: copy `alerts-topic.phone.txt` back.
+   The old one goes to `pitwall-backup`, because everything in `docker` is saved to GitHub every night, and this address
+   is a secret. Undo: `ssh mediaserver "copy /Y pitwall-backup\alerts-topic.phone.txt docker\alerts-topic.txt"`.
 3. **Then the shutdown note**, so that switching MEDIASERVER off isn't an outage. In the repo folder:
    ```powershell
    scp deploy/mediaserver/shutdown-note.ps1 deploy/mediaserver/register-shutdown-note.ps1 mediaserver:pitwall-backup/
@@ -90,7 +97,8 @@ the second. For the first, make it 2. Run the tests, then install again.
 - MEDIASERVER's scripts and healthchecks.io publish to a second, private ntfy topic (`/etc/pitwall/events-topic`). Pitwall
   reads it, folds known messages into the incident and passes the rest on ("Download needs you"). ntfy keeps them for
   12 hours, so nothing is lost while pitwall restarts.
-- If ntfy can't be reached, an alert waits and is tried again every minute. If the problem is over by then, it goes into
+- If ntfy can't be reached, an alert waits and is tried again every minute (every 10 minutes if ntfy took it but was slow
+  to say so: then you may get it twice). If the problem is over by then, it goes into
   the morning message instead.
 - The daily check (`docs/health-agent.md`) sends its message through here, with the small things added to it.
 - State: `/var/lib/pitwall-health/alerts.json`. What the dashboard shows: `/run/pitwall-health/view.json`. Log:

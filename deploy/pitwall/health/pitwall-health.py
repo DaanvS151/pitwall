@@ -4,7 +4,7 @@
     pitwall-health                             measure, decide (incidents.py), send
     pitwall-health --status                    every check, and what is open or quiet; sends nothing, changes nothing
     pitwall-health --test                      one test notification
-    pitwall-health quiet mediaserver [3h] [why]   silence a machine: for that long, or until it has been fine for an hour
+    pitwall-health quiet mediaserver [3h] [why]   silence a machine: for that long, or until it has been back for an hour
     pitwall-health resume mediaserver          watch it again now
 
 Installed as /usr/local/sbin/pitwall-health; the rules are in /usr/local/lib/pitwall-health/incidents.py. It measures
@@ -40,6 +40,7 @@ sys.path[:0] = [os.path.dirname(os.path.abspath(__file__)), ROOT + "/usr/local/l
 import incidents  # noqa: E402
 
 NTFY = os.environ.get("PITWALL_NTFY", "https://ntfy.sh/")
+NTFY_WAIT = float(os.environ.get("PITWALL_NTFY_WAIT", "15"))    # seconds. (env override for testing only)
 ETC = ROOT + "/etc/pitwall/"
 STATE_DIR = ROOT + "/var/lib/pitwall-health/"
 STATE_FILE = STATE_DIR + "alerts.json"
@@ -250,13 +251,13 @@ def write(path, data):
 
 
 def load(now):
-    raw = read(STATE_FILE)
-    if raw:
-        try:
+    try:
+        raw = read(STATE_FILE)
+        if raw:
             return {**incidents.new_state(), **json.loads(raw)}
-        except ValueError:
-            os.replace(STATE_FILE, STATE_FILE + ".broken")
-            print("state file unreadable: kept as alerts.json.broken, starting again", file=sys.stderr)
+    except (ValueError, TypeError):                 # not text, not JSON, or not a state
+        os.replace(STATE_FILE, STATE_FILE + ".broken")
+        print("state file unreadable: kept as alerts.json.broken, starting again", file=sys.stderr)
     return first_state(now)
 
 
@@ -349,7 +350,7 @@ def post(msg):
     if msg.get("click"):
         body["click"] = CLICK if msg["click"] == "alerts" else msg["click"]
     req = urllib.request.Request(NTFY, data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
-    urllib.request.urlopen(req, timeout=15).read()
+    urllib.request.urlopen(req, timeout=NTFY_WAIT).read()
 
 
 def deadman(st, now):
@@ -370,7 +371,7 @@ def deadman(st, now):
 def tick():
     now = time.time()
     asked = {}
-    with contextlib.suppress(ValueError):
+    with contextlib.suppress(ValueError, AttributeError):
         asked = json.loads(read(STATE_FILE) or "{}").get("asked") or {}
     seen, broken = measure(lambda label: now - asked.get(label, 0) >= SLOW.get(label, 0) - 5)
     with locked():
@@ -385,14 +386,17 @@ def tick():
         incidents.step(st, now, seen, fetch_events(st, now) + inbox())
         write(STATE_FILE, st)
         failed = 0
-        while st["outbox"]:
+        for msg in [m for m in st["outbox"] if m.get("wait", 0) <= now]:
             try:
-                post(st["outbox"][0])
+                post(msg)
             except Exception as e:  # noqa: BLE001 - ntfy down or no internet: it stays in the outbox for the next run
                 print(f"notify failed: {type(e).__name__}", file=sys.stderr)
+                if isinstance(e, TimeoutError):     # sent, only the answer is late: it probably arrived, so no repeat every minute
+                    msg["wait"] = now + 600
                 failed = 1
                 break
-            print("sent:", st["outbox"].pop(0)["title"])
+            st["outbox"].remove(msg)
+            print("sent:", msg["title"])
             write(STATE_FILE, st)
         deadman(st, now)
         write(STATE_FILE, st)
@@ -422,7 +426,7 @@ def status():
         if err:
             print(f"BAD  {'self:' + label:28} this check stopped with {err}")
     for area, q in st["quiet"].items():
-        until = "it has been fine for an hour" if q["until"] is None else incidents.clock(q["until"], now)
+        until = "it has been back for an hour" if q["until"] is None else incidents.clock(q["until"], now)
         print(f"     quiet: {incidents.AREAS[area]} until {until}" + (f" ({q['why']})" if q["why"] else ""))
     if not read(ETC + "deadman-url"):
         print("     nothing outside pitwall is watching pitwall (no /etc/pitwall/deadman-url)")
@@ -449,7 +453,7 @@ def set_quiet(args):
     if args[0] == "resume":
         print(f"Watching {label} again.")
     else:
-        print(f"Quiet about {label} until " + (incidents.clock(now + minutes * 60, now) if minutes else "it has been fine for an hour") + ".")
+        print(f"Quiet about {label} until " + (incidents.clock(now + minutes * 60, now) if minutes else "it has been back for an hour") + ".")
     return 0
 
 
