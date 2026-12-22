@@ -416,7 +416,7 @@ def tell(st: dict, inc: dict, now: float, lead: str = "", title: str = "") -> bo
             first += f" The graphics driver logged an error at {clock(st['gpu'], now)}, just before."
     else:
         first = f"Since {clock(inc['from'], now)}: {c['detail']}."
-    known = {n for i in st["incidents"] if i["id"] != inc["id"] for n in i["checks"]}
+    known = {n for i in st["incidents"] if i["id"] != inc["id"] and (i["told"] or i["priority"] > inc["priority"]) for n in i["checks"]}
     also = [n for n in st["checks"] if spec(n).area == inc["area"] and trouble_since(st, n, now) is not None and (n in known or (
         SUMMARY < spec(n).priority <= inc["priority"] and (due(st, n, now) or not n.startswith("stack:"))))]
     labels = {spec(n).label for n in also} - {s.label}
@@ -430,6 +430,10 @@ def tell(st: dict, inc: dict, now: float, lead: str = "", title: str = "") -> bo
     inc["told"], inc["often"] = now, often
     st["rang"] = [[n, at] for n, at in st["rang"] if now - at < SHORT_WINDOW] + [[name, now]]
     inc["checks"] = [*inc["checks"], *(n for n in also if n not in known and n not in inc["checks"])]
+    for i in [i for i in st["incidents"] if i["id"] != inc["id"] and not i["told"]]:    # still waiting for its alert: this was it
+        i["checks"] = [n for n in i["checks"] if n not in inc["checks"]]
+        if not i["checks"]:
+            st["incidents"].remove(i)
     return True
 
 
@@ -503,8 +507,8 @@ def raise_incidents(st: dict, now: float) -> None:
             st["incidents"].remove(old)
         st["incidents"].append(inc)
         tell(st, inc, now)
-    for inc in st["incidents"]:
-        if not quiet_now(st, inc["area"], now):
+    for inc in list(st["incidents"]):
+        if inc in st["incidents"] and not quiet_now(st, inc["area"], now):
             catch_up(st, inc, now)
 
 
@@ -589,6 +593,8 @@ def small_things(st: dict, now: float) -> list[str]:
         also = [x for x in s.get("back", [])[1:] if x not in alerted]
         if s.get("back", [""])[0] not in alerted:
             lines.append(s["text"] + (f". Also fine again: {listed(also)}." if also else ""))
+        elif also:
+            lines.append(f"{clock(s['at'], now)} Fine again: {listed(also)}.")
     return lines
 
 

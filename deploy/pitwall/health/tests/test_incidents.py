@@ -374,6 +374,14 @@ def test_a_busy_hour_only_delays_the_morning_summary():
     assert st["short"] and st["summary_day"] == "", st
 
 
+def test_an_alert_speaks_for_one_that_was_still_waiting():
+    """A busy hour: web search has to wait for its alert. Chat's alert names it, so its recovery has to be told as well."""
+    out, st = sim(200, {"container:search-router": [(20, 60)], "container:open-webui": [(30, 60)]},
+                  do=[(15, lambda st, now: st["sent"].extend([now] * inc.MAX_AN_HOUR))])
+    assert titles(out) == ["Pitwall chat is down"] and "web search" in out[0]["message"], titles(out)
+    assert any("Pitwall chat is back. Also fine again: web search." in x for x in inc.small_things(st, T0 + 200 * M)), st["summary"]
+
+
 def test_the_summary_does_not_replace_an_alert():
     """Quiet time ends while Tailscale is off, so MEDIASERVER can't be checked. Its alert follows when Tailscale is back."""
     out, _ = sim(330, {**host(30, 400), "tailscale": [(80, 260)], "shakedown": []}, do=[(20, lambda st, now: inc.quiet(st, now, "mediaserver", 90))],
@@ -390,7 +398,9 @@ def test_a_late_all_clear_is_left_out_when_there_is_a_new_alert():
     assert inc.small_things(st, now) == ["06:00 Pitwall chat is back. Also fine again: web search."], inc.small_things(st, now)
     st["incidents"] = [{"told": now, "checks": ["container:search-router"]}]
     assert inc.small_things(st, now) == ["06:00 Pitwall chat is back"], inc.small_things(st, now)
-    st["incidents"] += [{"told": now, "checks": ["open-webui-http"]}]
+    st["incidents"] = [{"told": now, "checks": ["open-webui-http"]}]
+    assert inc.small_things(st, now) == ["06:00 Fine again: web search."], inc.small_things(st, now)
+    st["incidents"] += [{"told": now, "checks": ["container:search-router"]}]
     assert inc.small_things(st, now) == [], inc.small_things(st, now)
 
 
@@ -443,8 +453,8 @@ class Owner:
         named = lambda y: {w[0].lower() + w[1:] for w in re.split(", | and ", y)}
         fine, wrong = set(), set()
         for y in x["message"].splitlines():
-            if "Also fine again: " in y:
-                fine |= named(y.partition("Also fine again: ")[2][:-1])
+            if "ine again: " in y:
+                fine |= named(y.partition("ine again: ")[2][:-1])
             if y.startswith("Also failing: "):
                 wrong |= named(y[len("Also failing: "):-1])
             if y.startswith("Still open: ") and not y.endswith("(quiet)."):
@@ -482,7 +492,7 @@ class Owner:
                 assert now - max(up, q["from"]) <= (inc.SETTLED if up > q["from"] else inc.DAY) + M, (self.seed, m, area, "is still quiet")
 
 
-FOUND = (74, 180, 188, 233, 236, 283, 288, 318, 383, 421, 456)       # each of these found a mistake once
+FOUND = (74, 180, 188, 233, 236, 283, 288, 318, 383, 421, 456, 495, 576, 839, 932, 1280)       # each of these found a mistake once
 
 
 def random_run(seed):
