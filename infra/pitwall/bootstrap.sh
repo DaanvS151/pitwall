@@ -32,6 +32,11 @@ case "${1:-}" in
   *) echo "usage: $0 [--check | --restore DIR]"; exit 2 ;;
 esac
 [ "$(id -u)" = 0 ] || { echo "run as root (sudo)"; exit 2; }
+# One run at a time: after a lost connection, the first one can still be building. What it started holds the lock too.
+if [ "$MODE" = apply ]; then
+  exec 9> /run/pitwall-bootstrap.lock
+  flock -n 9 || { echo "BUSY, nothing was changed: an earlier run is still working. Wait a few minutes and run this again."; exit 2; }
+fi
 
 SRV=/srv/pitwall
 DASH=/opt/pitwall-dash
@@ -69,7 +74,9 @@ follow() {
 put() {
   local src=$1 dest=$2 mode=$3 own=$4 what=${5:-} tmp why=""
   tmp=$(mktemp)
-  if is_text "$src"; then sed 's/\r$//' "$src" > "$tmp"; else cat "$src" > "$tmp"; fi
+  if is_text "$src"; then sed 's/\r$//' "$src" > "$tmp"; else cat "$src" > "$tmp"; fi || {   # never install half a file
+    diffs "$dest left as it was: couldn't copy ${src#"$REPO"/} (not in this copy of the repo, or the disk is full)"
+    rm -f "$tmp"; return; }
   if [ ! -f "$dest" ]; then why="missing"
   else
     cmp -s "$tmp" "$dest" || why="content"
@@ -89,6 +96,7 @@ put() {
 # put_dir SRCDIR DESTDIR OWNER:GROUP [EXEC_GLOB] [WHAT]  - every file under SRCDIR (644, or 755 for EXEC_GLOB matches)
 put_dir() {
   local src=$1 dest=$2 own=$3 exe=${4:-} what=${5:-} f rel mode
+  [ -d "$src" ] || { diffs "$dest left as it was: ${src#"$REPO"/} is not in this copy of the repo"; return; }
   while IFS= read -r -d '' f; do
     rel=${f#"$src"/}
     mode=644
@@ -194,12 +202,15 @@ put "$REPO/deploy/pitwall/branding/build/chat-watermark.png" $SRV/branding/chat-
 put_dir "$REPO/deploy/pitwall/branding/build/models" $SRV/branding/models $U:$U
 
 section "secrets (from the backup; checked for presence and permissions only)"
+# a restore that can't put everything back stops, before it starts a chat with half its data
+stopped() { printf '\nSTOPPED: %s.\nThe chat was not started. Put that right, then run the same command again.\n' "$1"; exit 1; }
 if [ -n "$RESTORE" ]; then
   install -d -m 700 -o $U -g $U $SRV/secrets
-  cp -a "$RESTORE/secrets/." $SRV/secrets/ && chown -R $U:$U $SRV/secrets && chmod 644 $SRV/secrets/*
-  install -m 600 -o $U -g $U "$RESTORE/.env" $SRV/.env
-  install -d -m 755 /etc/pitwall; cp -a "$RESTORE/etc/pitwall/." /etc/pitwall/
-  install -d -m 700 /etc/pitwall-dash; cp -a "$RESTORE/etc/pitwall-dash/." /etc/pitwall-dash/
+  cp -a "$RESTORE/secrets/." $SRV/secrets/ && chown -R $U:$U $SRV/secrets && chmod 644 $SRV/secrets/* &&
+    install -m 600 -o $U -g $U "$RESTORE/.env" $SRV/.env &&
+    install -d -m 755 /etc/pitwall && cp -a "$RESTORE/etc/pitwall/." /etc/pitwall/ &&
+    install -d -m 700 /etc/pitwall-dash && cp -a "$RESTORE/etc/pitwall-dash/." /etc/pitwall-dash/ ||
+    stopped "not every secret could be put back from $RESTORE (see above)"
   later up; later restart:pitwall-dash.service   # both read their secrets when they start
   did "secrets restored from $RESTORE"
 fi
@@ -224,7 +235,8 @@ for s in image-router-token openrouter-activity-key openrouter-api-key search-ro
 done
 
 section "Workspace volume (40 GB cap)"
-if [ "$MODE" = apply ]; then bash "$REPO/infra/pitwall/workspace-volume.sh" | sed 's/^/  /'
+if [ "$MODE" = apply ]; then
+  bash "$REPO/infra/pitwall/workspace-volume.sh" 2>&1 | sed 's/^/  /' || diffs "the Workspace volume (see above)"
 else
   mountpoint -q $SRV/data/open-terminal || diffs "Workspace volume not mounted"
   grep -q "^$SRV/workspace.img " /etc/fstab || diffs "Workspace volume missing from /etc/fstab"
@@ -233,12 +245,14 @@ fi
 
 section "data (restored from the backup)"
 if [ -n "$RESTORE" ]; then
+  mountpoint -q $SRV/data/open-terminal || stopped "the Workspace volume isn't there (see above)"
   # never put data under a running chat: `down` fails if .env misses a key, so then remove the containers by name
   ( cd $SRV && docker compose down ) >/dev/null 2>&1 || docker rm -f $CONTAINERS >/dev/null 2>&1
   # a hard stop leaves the old databases' journals; beside the restored ones they would bring newer data back
   rm -f $SRV/data/open-webui/{webui.db,vector_db/chroma.sqlite3}-{wal,shm,journal}
-  rsync -a --numeric-ids "$RESTORE/data/open-webui/" $SRV/data/open-webui/
-  rsync -aHAX --numeric-ids "$RESTORE/data/open-terminal/" $SRV/data/open-terminal/
+  rsync -a --numeric-ids "$RESTORE/data/open-webui/" $SRV/data/open-webui/ &&
+    rsync -aHAX --numeric-ids "$RESTORE/data/open-terminal/" $SRV/data/open-terminal/ ||
+    stopped "not all data could be put back from $RESTORE (see above)"
   for d in image-router search-router; do [ -d "$RESTORE/data/$d" ] && rsync -a "$RESTORE/data/$d/" $SRV/data/$d/; done
   if [ -f "$RESTORE/state/pitwall-dash/engine-days.json" ]; then   # the dashboard's Redline history
     install -d -m 700 /var/lib/private && install -d -m 755 /var/lib/private/pitwall-dash

@@ -37,7 +37,7 @@ If you forget: switching Windows off normally sends no alert, once step 3 below 
 
 ## Installing it
 
-On the laptop, in Git Bash, in the repo folder. It touches only the alert files and the dashboard: not chat, not the containers.
+On the laptop, in Git Bash, in the repo folder, one line at a time. It touches only the alert files and the dashboard: not chat, not the containers.
 
 ```bash
 tar -czf - deploy/pitwall/health dashboard | ssh pitwall 'rm -rf ~/pitwall-alerts && mkdir ~/pitwall-alerts && tar -xzf - -C ~/pitwall-alerts'
@@ -48,6 +48,9 @@ ssh pitwall 'sudo pitwall-health --status; sudo pitwall-health --test'
 
 The last line ends with a test message on your phone. What the old scripts had already told you is taken over as known,
 so installing it doesn't send the old outage again. To go back: the same `install.sh` with `--undo`.
+`--undo` works only if this `install.sh` put the new files there; after `infra/pitwall/bootstrap.sh` did, it says `nothing
+to put back`. So run this one first. After an `--undo`, the next `bootstrap.sh` run installs the new alerts again and
+retires the old `mediaserver-watch` again.
 
 ### Three things only you can do
 

@@ -41,14 +41,16 @@ password manager); the newest backup; logins for Oracle Cloud and Tailscale.
 6. **SSH host key changed:** on DAAN_CANVAS `ssh-keygen -R pitwall` (and the tailnet name); on MEDIASERVER remove the
    old `pitwall.tailbd2723.ts.net` line from `C:\Users\MEDIASERVER\.ssh\known_hosts`, then accept the new key once
    (`sftp -i C:\Users\MEDIASERVER\.ssh\pitwall-backup pitbackup@pitwall.tailbd2723.ts.net`, `bye`).
-7. **Repo + backup onto the VM** (in Git Bash, not PowerShell):
+7. **Repo + backup onto the VM** (in Git Bash, in the repo's folder):
    ```bash
-   tar -czf - infra deploy/pitwall dashboard | ssh pitwall 'mkdir -p ~/pitwall && tar -xzf - -C ~/pitwall && sed -i "s/\r$//" ~/pitwall/infra/*/*.sh'
+   tar -czf - infra deploy/pitwall dashboard | ssh pitwall 'mkdir -p ~/pitwall && tar -xzf - -C ~/pitwall && sed -i "s/\r$//" ~/pitwall/infra/*/*.sh ~/pitwall/deploy/pitwall/*/*.sh'
+   ssh pitwall 'sudo apt-get update -q && sudo apt-get install -y -q age'
    scp "<newest>.tar.gz.age" pitwall:/tmp/
    cat .secrets/pitwall-backup-age.key | ssh pitwall \
-     'sudo bash -c "mkdir -m 700 /root/restore && age -d -i <(cat) /tmp/<newest>.tar.gz.age | tar --numeric-owner -xzf - -C /root/restore"'
+     'sudo bash -c "rm -rf /root/restore && mkdir -m 700 /root/restore && age -d -i <(cat) /tmp/<newest>.tar.gz.age | tar --numeric-owner -xzf - -C /root/restore"'
    ```
-   (the private key goes through a pipe and is never written to the VM's disk)
+   (one command at a time; the second installs `age`, which a new VM doesn't have; the private key goes through a pipe
+   and is never written to the VM's disk)
 8. **Install + restore:** `ssh pitwall 'sudo bash ~/pitwall/infra/pitwall/bootstrap.sh --restore /root/restore'`.
    It installs packages, the backup account, stack files, secrets, the 40 GB Workspace volume, data, host services
    (backup; phone alerts; the daily health agent and its venv;
@@ -57,7 +59,10 @@ password manager); the newest backup; logins for Oracle Cloud and Tailscale.
    - Cut off, or a build that failed: run the same command again. It puts the backup's data back once more, so do this
      before anyone chats.
    - `REFUSED`: this repo has an older Open WebUI than the backup, and an older one can't open the backup's database.
-     Nothing was changed. Get the newest repo and repeat step 7.
+     Nothing was changed. Get the newest repo and repeat the first command of step 7.
+   - `STOPPED`: a part of the backup couldn't be put back; the line above it says which. The chat was not started. Put
+     that right (if the backup wasn't unpacked completely: step 7 again) and run the same command again.
+   - `BUSY`: an earlier run is still working. Wait a few minutes and try again.
 9. **Check:**
    - `sudo bash ~/pitwall/infra/pitwall/bootstrap.sh --check` → `NO DRIFT`
    - `sudo pitwall-health --status` → all ok; `sudo pitwall-health --test` → a phone notification

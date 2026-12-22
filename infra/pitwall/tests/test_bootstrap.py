@@ -137,8 +137,8 @@ class Server:
         return p.returncode, p.stdout, calls
 
     def touched(self, files_only=False):
-        """All that was changed here since the start, except the repo copy, the stand-ins' notes (/t) and /tmp."""
-        found = [p for p in self.upper.rglob("*") if p.relative_to(self.upper).parts[0] not in ("repo", "t", "tmp")]
+        """All that was changed here since the start, except the repo copy, the stand-ins' notes (/t), /tmp and /run."""
+        found = [p for p in self.upper.rglob("*") if p.relative_to(self.upper).parts[0] not in ("repo", "t", "tmp", "run")]
         return sorted("/" + str(p.relative_to(self.upper)) for p in found if not (files_only and p.is_dir()))
 
 
@@ -298,6 +298,31 @@ class Runs(unittest.TestCase):
         self.assertEqual((code, calls[:3]), (1, fail), out)
         self.assertIn("3 problem(s) left", out)
 
+    def test_a_file_that_is_missing_from_the_repo_copy(self):
+        server = self.server()   # as after a copy that was cut off
+        server.sh("cd /repo && rm -r dashboard/server.py deploy/pitwall/branding/build/favicon.png dashboard/static")
+        before = server.touched()
+        for args in (["--check"], []):
+            code, out, calls = server.run(*args)
+            self.assertEqual((code, calls), (1, []), out)
+            self.assertEqual(server.touched(files_only=True), [f for f in before if (server.root / f[1:]).is_file()])
+            for name in ("/opt/pitwall-dash/server.py", "/srv/pitwall/branding/favicon.png", "/opt/pitwall-dash/static"):
+                self.assertIn(f"DRIFT  {name} left as it was", out)
+
+    def test_two_runs_at_once(self):
+        import fcntl   # not on Windows
+        server = self.server()
+        server.change("deploy/pitwall/open-terminal/Dockerfile")
+        lock = server.root / "run/pitwall-bootstrap.lock"
+        with open(lock, "w") as busy:
+            fcntl.flock(busy, fcntl.LOCK_EX)
+            before = server.touched()
+            code, out, calls = server.run()
+            self.assertEqual((code, calls, server.touched()), (2, [], before), out)
+            self.assertIn("BUSY, nothing was changed", out)
+            self.assertEqual(server.run("--check")[::2], (1, []))   # that only reads, so it needn't wait
+        self.assertEqual(server.run()[::2], (0, [BUILD]))
+
     def test_an_older_open_webui_is_refused(self):
         repo, running = "repo/deploy/pitwall/compose.yaml", "t/containers/open-webui"
 
@@ -346,6 +371,21 @@ class Runs(unittest.TestCase):
         remove = "docker rm -f open-webui open-terminal search-router image-router"
         self.assertEqual(server.run("--restore", "/root/restore")[::2], (0, [data[0], remove, *data[1:], DASH, UP]))
         self.assertFalse(journal.exists())
+
+    def test_a_restore_that_fails_starts_nothing(self):
+        def one(trouble, _):
+            server = Server(self.vm)
+            server.sh(trouble)
+            return server.run("--restore", "/root/restore")
+
+        copy = "rsync -a --numeric-ids /root/restore/data/open-webui/ /srv/pitwall/data/open-webui/"
+        for (trouble, _), (code, out, calls) in at_once(one, [
+                (f"echo '{copy}' > /t/fail", None), ("rm /root/restore/.env", None),
+                ("echo 'echo no room; exit 1' > /repo/infra/pitwall/workspace-volume.sh", None)]):
+            with self.subTest(trouble):
+                self.assertEqual(code, 1, out)
+                self.assertIn("STOPPED: ", out)
+                self.assertEqual([c for c in calls if c.startswith("docker compose") and " down" not in c], [], out)
 
     def test_restore_and_versions(self):
         repo, backup = "repo/deploy/pitwall/compose.yaml", "root/restore/compose.yaml"

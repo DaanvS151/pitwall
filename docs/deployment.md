@@ -27,30 +27,31 @@
 
 ## Redeploy / update
 
-`infra/pitwall/bootstrap.sh` puts every changed file in place, then restarts or rebuilds only what that file belongs to (since 2026-12-22). If nothing relevant changed, it touches no container. Run these in the repo's folder on DAAN_CANVAS:
+`infra/pitwall/bootstrap.sh` puts every changed file in place, then restarts or rebuilds only what that file belongs to (since 2026-12-22). If nothing relevant changed, it touches no container. Run these on DAAN_CANVAS, in Git Bash (not PowerShell), in the repo's folder:
 
-1. Copy the repo to pitwall. In Git Bash, not PowerShell, which can damage the files on the way:
+1. Copy the repo to pitwall. It prints nothing. If it shows an error, repeat it before going on:
    ```bash
-   tar -czf - infra deploy/pitwall dashboard | ssh pitwall 'mkdir -p ~/pitwall && tar -xzf - -C ~/pitwall && sed -i "s/\r$//" ~/pitwall/infra/*/*.sh'
+   tar -czf - infra deploy/pitwall dashboard | ssh pitwall 'mkdir -p ~/pitwall && tar -xzf - -C ~/pitwall && sed -i "s/\r$//" ~/pitwall/infra/*/*.sh ~/pitwall/deploy/pitwall/*/*.sh'
    ```
 2. See what it would do. This changes nothing:
    ```bash
    ssh pitwall 'sudo bash ~/pitwall/infra/pitwall/bootstrap.sh --check'
    ```
    `DRIFT` = something that differs. `a normal run would then do: …` = every restart and rebuild that follows.
-3. If that mentions `docker compose`, check that nobody is chatting (0 = nobody in the last 5 minutes):
+   The first time, with the work of 22 December 2026, expect about 18 `DRIFT` lines (the backup script, the alerts, the dashboard, `mediaserver-watch` no longer used) and two restarts: `systemctl daemon-reload` and `pitwall-dash`, the dashboard. No `docker compose`, so nobody in a chat notices. If you installed the alerts first (`docs/alerts.md`; only that way can they be undone with `--undo`), it is just the backup script and the dashboard's README.
+3. If that mentions `docker compose`, check that nobody is chatting (0 = nobody in the last 5 minutes). A restart of `open-webui` cuts off an answer that is being written, and the chat is away for a minute or so:
    ```bash
    ssh pitwall 'sudo docker logs open-webui --since 5m 2>&1 | grep -c "POST /api/chat/completions"'
    ```
 4. Do it, then check again:
    ```bash
-   ssh pitwall 'sudo bash ~/pitwall/infra/pitwall/bootstrap.sh'
-   ssh pitwall 'sudo bash ~/pitwall/infra/pitwall/bootstrap.sh --check'
+   ssh pitwall 'sudo bash ~/pitwall/infra/pitwall/bootstrap.sh; sudo bash ~/pitwall/infra/pitwall/bootstrap.sh --check'
    ```
-   It worked if these end with `0 problem(s) left` and `NO DRIFT`.
+   It worked if you see `0 problem(s) left` and, at the end, `NO DRIFT`.
 
 - **Cut off, or a build that failed:** run it again. It finishes what was left; until then `--check` lists it as `not done yet`.
-- **Undo:** put the old files back in the repo and repeat the steps. This doesn't work for Open WebUI's version (see below).
+- **`BUSY`:** an earlier run is still working, for example after the connection dropped during a build. Wait a few minutes, then run it again.
+- **Undo:** put the old version of only those files back in the repo and repeat the steps. **Never run `bootstrap.sh` from a repo older than 22 December 2026:** that one doesn't refuse, and it would put Open WebUI 0.14.1 on a 0.14.3 database, which keeps the chat down. For Open WebUI's version, see below.
 - **`REFUSED`:** this copy of the repo has an older Open WebUI than the server runs, and an older one can't open the newer database. Nothing was changed. Get the newest repo and start again.
 - **Going back to an older Open WebUI on purpose** needs the snapshot from before the upgrade. Chats made since then stay behind in `data/open-webui.newer`. Run this on pitwall, then set the same version in the repo:
   ```bash
