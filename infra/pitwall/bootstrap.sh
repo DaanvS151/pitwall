@@ -213,6 +213,11 @@ for s in shakedown-token openwebui-agent-key; do   # the daily health agent's (r
 done
 put "$REPO/infra/pitwall/backup-recipient.txt" /etc/pitwall/backup-recipient.txt 644 root:root
 check_perm /etc/pitwall/alerts-topic 600 root:root
+if [ ! -s /etc/pitwall/events-topic ] && [ "$MODE" = apply ]; then   # where other machines send their messages; as secret as the phone's
+  ( umask 077; echo "pitwall-events-$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')" > /etc/pitwall/events-topic )
+  did "/etc/pitwall/events-topic (new)"
+fi
+check_perm /etc/pitwall/events-topic 600 root:root
 check_perm /etc/pitwall-dash 700 root:root
 for s in image-router-token openrouter-activity-key openrouter-api-key search-router-token shakedown-wake-token unsloth-api-key; do
   check_perm "/etc/pitwall-dash/$s" 600 root:root
@@ -251,12 +256,11 @@ section "host services"
 put "$REPO/deploy/pitwall/backup/pitwall-backup.sh" /usr/local/sbin/pitwall-backup 750 root:root
 put "$REPO/deploy/pitwall/backup/pitwall-backup.service" /etc/systemd/system/pitwall-backup.service 644 root:root
 put "$REPO/deploy/pitwall/backup/pitwall-backup.timer" /etc/systemd/system/pitwall-backup.timer 644 root:root
+# the phone alerts; deploy/pitwall/health/install.sh installs the same files on their own (docs/alerts.md)
+put "$REPO/deploy/pitwall/health/incidents.py" /usr/local/lib/pitwall-health/incidents.py 644 root:root
 put "$REPO/deploy/pitwall/health/pitwall-health.py" /usr/local/sbin/pitwall-health 750 root:root
 put "$REPO/deploy/pitwall/health/pitwall-health.service" /etc/systemd/system/pitwall-health.service 644 root:root
 put "$REPO/deploy/pitwall/health/pitwall-health.timer" /etc/systemd/system/pitwall-health.timer 644 root:root
-put "$REPO/deploy/pitwall/health/mediaserver-watch.py" /usr/local/sbin/mediaserver-watch 750 root:root
-put "$REPO/deploy/pitwall/health/mediaserver-watch.service" /etc/systemd/system/mediaserver-watch.service 644 root:root
-put "$REPO/deploy/pitwall/health/mediaserver-watch.timer" /etc/systemd/system/mediaserver-watch.timer 644 root:root
 put "$REPO/deploy/pitwall/health/health-agent.py" /usr/local/sbin/pitwall-health-agent 750 root:root
 put "$REPO/deploy/pitwall/health/health-agent-rules.md" /usr/local/lib/pitwall-health/health-agent-rules.md 644 root:root
 put "$REPO/deploy/pitwall/health/health-agent-requirements.txt" /usr/local/lib/pitwall-health/health-agent-requirements.txt 644 root:root
@@ -267,7 +271,7 @@ put "$REPO/deploy/pitwall/workspace-firewall/pitwall-workspace-firewall.sh" /usr
 put "$REPO/deploy/pitwall/workspace-firewall/pitwall-workspace-firewall.service" /etc/systemd/system/pitwall-workspace-firewall.service 644 root:root restart:pitwall-workspace-firewall.service
 
 section "dashboard (/opt/pitwall-dash)"
-for f in server.py sources.py local_sources.py; do   # loaded when the service starts
+for f in server.py sources.py local_sources.py alerts.py; do   # loaded when the service starts
   put "$REPO/dashboard/$f" $DASH/$f 644 root:root restart:pitwall-dash.service
 done
 for f in collect.py oracle_job.py requirements-oracle.txt README.md; do
@@ -280,13 +284,14 @@ venv $DASH/venv "$REPO/dashboard/requirements-oracle.txt" "dashboard (Oracle SDK
 section "no longer used"
 # Units by name (a timer before its service), other files by full path, never a folder. Also delete their lines above
 # and their name under "units". Example: RETIRED=(old.timer old.service /usr/local/sbin/old /var/lib/old/state.json)
-RETIRED=()
+# 2026-12-22: pitwall-health watches MEDIASERVER itself now.
+RETIRED=(mediaserver-watch.timer mediaserver-watch.service /usr/local/sbin/mediaserver-watch)
 for r in "${RETIRED[@]}"; do retire "$r"; done
 
 section "units"
 follow daemon-reload systemctl daemon-reload
 follow 'restart:*.service' systemctl restart
-for u in pitwall-backup.timer pitwall-health.timer mediaserver-watch.timer pitwall-health-agent.timer pitwall-workspace-firewall.service pitwall-dash.service; do
+for u in pitwall-backup.timer pitwall-health.timer pitwall-health-agent.timer pitwall-workspace-firewall.service pitwall-dash.service; do
   systemctl is-enabled -q "$u" 2>/dev/null && continue
   if [ "$MODE" = check ]; then diffs "unit $u not enabled"; else systemctl enable --now "$u" >/dev/null 2>&1 && did "unit $u enabled" || diffs "unit $u not enabled"; fi
 done
@@ -301,6 +306,15 @@ for want in "443 127.0.0.1:8080" "8443 127.0.0.1:8090"; do
   if [ "$MODE" = check ]; then diffs "Tailscale Serve :$port -> $target missing"
   else tailscale serve --bg --https="$port" "http://$target" >/dev/null && did "Tailscale Serve :$port -> $target" || diffs "Tailscale Serve :$port -> $target missing"; fi
 done
+
+section "the Workspace as a drive (docs/samba.md)"
+# Only where it has been set up: then its password is in /etc/pitwall, and in the backup, so a rebuild brings it back.
+if [ ! -s /etc/pitwall/samba-password ]; then note "not set up on this server"
+else
+  how=; [ "$MODE" = check ] && how=--check
+  bash "$REPO/deploy/pitwall/samba/install.sh" $how | sed 's/^/  /'
+  [ "${PIPESTATUS[0]}" = 0 ] || diffs "the drive (see above)"
+fi
 
 section "containers"
 # restarts first: right after an `up`, Open WebUI can be in the middle of a database migration

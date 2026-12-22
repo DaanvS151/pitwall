@@ -52,8 +52,8 @@ password manager); the newest backup; logins for Oracle Cloud and Tailscale.
 8. **Install + restore:** `ssh pitwall 'sudo bash ~/pitwall/infra/pitwall/bootstrap.sh --restore /root/restore'`.
    It installs packages, the backup account, stack files, secrets, the 40 GB Workspace volume, data, host services
    (backup; phone alerts; the daily health agent and its venv;
-   Workspace firewall; dashboard; automatic security updates with the 02:00 UTC reboot window), Tailscale Serve (443 → Open WebUI, 8443 → dashboard), then
-   builds and starts the containers.
+   Workspace firewall; dashboard; automatic security updates with the 02:00 UTC reboot window), Tailscale Serve (443 → Open WebUI, 8443 → dashboard),
+   the laptop's drive if there was one (`docs/samba.md`; its password is in the backup), then builds and starts the containers.
    - Cut off, or a build that failed: run the same command again. It puts the backup's data back once more, so do this
      before anyone chats.
    - `REFUSED`: this repo has an older Open WebUI than the backup, and an older one can't open the backup's database.

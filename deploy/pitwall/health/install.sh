@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The phone alerts: pitwall-health and its rules, the daily check, and the dashboard's Alerts panel. Touches nothing else:
-# no containers, no chat, no data. bootstrap.sh runs this too.
+# no containers, no chat, no data. infra/pitwall/bootstrap.sh installs the same files; its tests compare the two.
 #
 #   sudo bash deploy/pitwall/health/install.sh --check    what differs; changes nothing
 #   sudo bash deploy/pitwall/health/install.sh            install or update, then run it once and show the result

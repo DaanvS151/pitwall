@@ -97,7 +97,7 @@ the second. For the first, make it 2. Run the tests, then install again.
 | --- | --- |
 | `deploy/pitwall/health/incidents.py` | The rules: no clock, files or network, so every one is tested |
 | `deploy/pitwall/health/pitwall-health.py` | Measuring, sending, the commands above |
-| `deploy/pitwall/health/install.sh` | Installs only this (`--check`, `--undo`) |
+| `deploy/pitwall/health/install.sh` | Installs only this (`--check`, `--undo`). `infra/pitwall/bootstrap.sh` includes the same files |
 | `dashboard/alerts.py`, `dashboard/static/alerts.js` | The Alerts panel |
 | `deploy/mediaserver/shutdown-note.ps1` | Tells Pitwall that MEDIASERVER is being switched off on purpose |
 | `deploy/pitwall/health/tests/` | `test_incidents.py` (the rules), `test_end_to_end.py` (the real script against a stand-in server), `test_health_agent.py`, `replay_2026_12_20.py` |

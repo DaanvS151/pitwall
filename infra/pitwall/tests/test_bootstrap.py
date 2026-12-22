@@ -46,12 +46,13 @@ KINDS = [
     (["deploy/pitwall/workspace-firewall/pitwall-workspace-firewall.sh"], [FIREWALL]),
     (["deploy/pitwall/health/pitwall-health.timer"], [RELOAD]),
     (["dashboard/server.py"], [DASH]),
+    (["dashboard/alerts.py"], [DASH]),
     (["dashboard/deploy/pitwall-dash.service"], [RELOAD, DASH]),
     (["dashboard/requirements-oracle.txt"],
      ["python3 -m venv /opt/pitwall-dash/venv", "pip -q install -r /repo/dashboard/requirements-oracle.txt"]),
     (["deploy/pitwall/branding/build/chat-watermark.png", "deploy/pitwall/branding/build/models/avatar-redline.png",
       "deploy/pitwall/backup/pitwall-backup.sh", "deploy/pitwall/health/pitwall-health.py",
-      "deploy/pitwall/health/health-agent-rules.md", "dashboard/oracle_job.py", "dashboard/static/dash.js",
+      "deploy/pitwall/health/incidents.py", "deploy/pitwall/health/health-agent-rules.md", "dashboard/oracle_job.py", "dashboard/static/dash.js",
       "infra/pitwall/apt/52pitwall-auto-reboot", "infra/pitwall/backup-recipient.txt"], []),
 ]
 
@@ -61,6 +62,9 @@ grep -q workspace.img /etc/fstab 2>/dev/null ||
   echo "$PWD/workspace.img $PWD/data/open-terminal ext4 loop 0 2" >> /etc/fstab
 drop=/etc/systemd/system/docker.service.d/pitwall-workspace.conf; [ -e $drop ] || touch $drop
 """
+
+# In place of the drive's own installer (deploy/pitwall/samba), which needs Ubuntu's Samba and a tailnet.
+DRIVE = 'echo "root / the-drive $*" >> /t/calls; echo "about the drive"; [ ! -e /t/drive-broken ]\n'
 
 # A decrypted backup, laid out as pitwall-backup makes it.
 BACKUP = f"""mkdir -p /root/restore && cd /root/restore
@@ -115,11 +119,11 @@ class Server:
         f = self.root / path
         f.write_text(re.sub(r"(open-webui/open-webui:)\S+", rf"\g<1>{version}", f.read_text()))
 
-    def run(self, *args):
+    def run(self, *args, script="infra/pitwall/bootstrap.sh"):
         """Run bootstrap.sh -> (exit code, what it printed, the calls it made apart from those that only read)."""
         log = self.root / "t/calls"
         log.write_text("")
-        p = subprocess.run(["chroot", self.root, "/bin/bash", "/repo/infra/pitwall/bootstrap.sh", *args], text=True,
+        p = subprocess.run(["chroot", self.root, "/bin/bash", f"/repo/{script}", *args], text=True,
                            env={"PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
                                 "LANG": "C.UTF-8"}, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                            stderr=subprocess.STDOUT, start_new_session=True, timeout=60)
@@ -184,6 +188,7 @@ class Runs(unittest.TestCase):
         for folder in ("infra/pitwall", "deploy/pitwall", "dashboard"):
             shutil.copytree(REPO / folder, cls.vm.root / "repo" / folder, ignore=shutil.ignore_patterns("__pycache__"))
         (cls.vm.root / "repo/infra/pitwall/workspace-volume.sh").write_text(VOLUME)
+        (cls.vm.root / "repo/deploy/pitwall/samba/install.sh").write_text(DRIVE)
         for name in "docker systemctl tailscale apt-get dpkg mountpoint python3 rsync sudo".split():
             shutil.copy(HERE / "standin.sh", cls.vm.root / "usr/local/sbin" / name)
             (cls.vm.root / "usr/local/sbin" / name).chmod(0o755)
@@ -200,6 +205,7 @@ class Runs(unittest.TestCase):
         repo, stack = cls.ready.root / "repo/deploy/pitwall", cls.ready.root / "srv/pitwall"
         cls.forgotten = (files_in(repo / "open-terminal") - files_in(stack / "open-terminal")
                          | files_in(repo / "branding/build") - files_in(stack / "branding"))
+        cls.alerts = cls.ready.run("--check", script="deploy/pitwall/health/install.sh")
         # From here on one file of each big folder is enough. That halves the time of every run.
         for folder, keep in (("deploy/pitwall/open-terminal/officekit", "ocr.py"), ("dashboard/static", "dash.js"),
                              ("deploy/pitwall/branding/build/static", "custom.css")):
@@ -227,6 +233,7 @@ class Runs(unittest.TestCase):
         code, out, calls = self.second
         self.assertEqual((code, calls), (0, [*RESTART_ALL, BUILD, UP]), out)
         self.assertEqual(self.forgotten, set(), "files of the Workspace or the branding that weren't installed")
+        self.assertEqual(self.alerts[::2], (0, []), "the alerts' own installer must find nothing left to do:\n" + self.alerts[1])
 
     def test_nothing_changed(self):
         server = self.server()
@@ -358,25 +365,62 @@ class Runs(unittest.TestCase):
         self.assertEqual((code, [c for c in calls if not c.startswith("rsync")]),
                          (0, ["docker compose down", DASH, UP]), out)
 
-    def test_retired_units_and_files_are_removed(self):
+    def test_the_drive_is_kept_only_where_it_was_set_up(self):
         server = self.server()
-        old = ["/etc/systemd/system/old.timer", "/etc/systemd/system/old.service", "/usr/local/sbin/old"]
-        server.sh(f"echo old | tee {' '.join(old)}; touch /t/enabled/old.timer")
-        # The service had failed to restart: once it's gone, that must not be tried for ever.
-        server.sh("touch /var/lib/pitwall-bootstrap/restart:old.service")
-        listed, n = re.subn(r"(?m)^RETIRED=\(.*\)$", "RETIRED=(old.timer old.service /usr/local/sbin/old)", SCRIPT)
-        self.assertEqual(n, 1)
-        (server.root / "repo/infra/pitwall/bootstrap.sh").write_text(listed)
-        before = server.touched()
-        code, out, calls = server.run("--check")
-        self.assertEqual((code, calls, server.touched()), (1, [], before), out)
-        for path in old:
-            self.assertIn(f"DRIFT  {path} no longer used", out)
         code, out, calls = server.run()
-        self.assertEqual((code, calls), (0, ["systemctl disable --now old.timer",
-                                             "systemctl disable --now old.service", RELOAD]), out)
-        self.assertEqual([p for p in old if (server.root / p[1:]).exists()], [])
+        self.assertEqual((code, calls), (0, []), out)
+        self.assertIn("not set up on this server", out)
+        server.sh("echo never-print-me > /etc/pitwall/samba-password")
+        self.assertEqual(server.run("--check")[::2], (0, ["the-drive --check"]))
+        self.assertEqual(server.run()[::2], (0, ["the-drive "]))
+        (server.root / "t/drive-broken").touch()
+        code, out, calls = server.run()
+        self.assertEqual((code, calls), (1, ["the-drive "]), out)
+        self.assertIn("about the drive", out)
+        self.assertNotIn("never-print-me", out)
+
+    def test_the_topic_for_other_machines_is_made_once(self):
+        server = self.server()
+        topic = server.root / "etc/pitwall/events-topic"
+        first = topic.read_text()
+        self.assertRegex(first, r"^pitwall-events-[0-9a-f]{32}\n$")
+        self.assertEqual((topic.stat().st_mode & 0o777, topic.owner()), (0o600, "root"))
+        self.assertNotIn(first.strip(), self.first[1] + self.second[1], "it is a secret: never printed")
+        server.run()
+        self.assertEqual(topic.read_text(), first)
+        topic.unlink()
+        self.assertEqual(server.run("--check")[0], 1)
+        self.assertFalse(topic.exists())
         self.assertEqual(server.run()[::2], (0, []))
+        self.assertNotEqual(topic.read_text(), first)
+
+    def test_retired_units_and_files_are_removed(self):
+        def one(names, _):
+            timer, service, script = names
+            server = self.server()
+            old = [f"/etc/systemd/system/{timer}", f"/etc/systemd/system/{service}", script]
+            server.sh(f"echo old | tee {' '.join(old)}; touch /t/enabled/{timer}")
+            # The service had failed to restart: once it's gone, that must not be tried for ever.
+            server.sh(f"touch /var/lib/pitwall-bootstrap/restart:{service}")
+            listed, n = re.subn(r"(?m)^RETIRED=\(.*\)$", f"RETIRED=({' '.join(names)})", SCRIPT)
+            self.assertEqual(n, 1)
+            (server.root / "repo/infra/pitwall/bootstrap.sh").write_text(listed)
+            before = server.touched()
+            check, same = server.run("--check"), server.touched() == before
+            run = server.run()
+            return old, check, same, run, [p for p in old if (server.root / p[1:]).exists()], server.run()
+
+        ours = re.search(r"(?m)^RETIRED=\((.*)\)$", SCRIPT)[1].split()   # the watcher that pitwall-health took over from
+        for (names, _), (old, check, same, run, left, again) in at_once(one, [
+                (["old.timer", "old.service", "/usr/local/sbin/old"], None), (ours, None)]):
+            with self.subTest(names):
+                self.assertEqual((check[::2], same), ((1, []), True), check[1])
+                for path in old:
+                    self.assertIn(f"DRIFT  {path} no longer used", check[1])
+                self.assertEqual(run[::2], (0, [f"systemctl disable --now {names[0]}",
+                                                f"systemctl disable --now {names[1]}", RELOAD]), run[1])
+                self.assertEqual(left, [])
+                self.assertEqual(again[::2], (0, []))
 
 
 if __name__ == "__main__":
