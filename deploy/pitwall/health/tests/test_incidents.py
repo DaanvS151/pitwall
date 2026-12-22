@@ -324,6 +324,67 @@ def test_a_shutdown_note_is_for_one_outage():
     assert titles(out) == ["MEDIASERVER is down"] and out[0]["m"] == 29, (titles(out), out and out[0]["m"])
 
 
+def test_a_crash_loop_rings_three_times():
+    """Ten hours of 13 minutes off and 16 on would be 40 messages, half of them loud, in the middle of the night."""
+    loop = [(30 + 29 * i, 43 + 29 * i) for i in range(20)]
+    out, st = sim(900, {"mediaserver": loop, "shakedown": loop})
+    assert titles(out, False) == ["MEDIASERVER is down", "MEDIASERVER is back"] * 3, titles(out)
+    assert "this is alert 3 since 06:42" in out[4]["message"] and not any("keeps happening" in x["message"] for x in out[:4]), out[4]
+    last = [x for x in out if x["kind"] != "summary"][-1]
+    assert last["m"] == loop[-1][1] + 60 and last["message"].startswith("On and off until 15:54. It has been fine for an hour now."), last
+    st = sim(200, {"mediaserver": loop, "shakedown": loop})[1]
+    assert "Still open: MEDIASERVER is down (on and off) since 07:28." in inc.summary_lines(st, T0 + 200 * M), inc.summary_lines(st, T0 + 200 * M)
+    apart = [(30, 60), (330, 360), (630, 660), (930, 960)]              # every five hours: each of them is news
+    out, _ = sim(1500, {"mediaserver": apart, "shakedown": apart})
+    assert titles(out, False) == ["MEDIASERVER is down", "MEDIASERVER is back"] * 4, titles(out)
+
+
+def test_an_alert_only_counts_for_what_it_names():
+    """Chat had trouble in quiet time and fails again just as that ends. The first alert is about web search, so chat needs its own."""
+    out, _ = sim(130, {"container:search-router": [(20, 200)], "container:open-webui": [(30, 40), (63, 200)]},
+                 do=[(5, lambda st, now: inc.quiet(st, now, "pitwall", 60))])
+    assert titles(out) == ["Web search is down", "Pitwall chat is down"] and out[0]["m"] == 65, titles(out)
+    assert "chat" not in out[0]["message"], out[0]
+
+
+def test_one_incident_does_not_close_another():
+    """The disk's alert named web search too. That then keeps failing by itself, so only its own all-clear counts."""
+    out, _ = sim(400, {"disk": [(5, 130)], "container:search-router": [(9, 20), (60, 75), (100, 115), (140, 155), (200, 260)]})
+    assert titles(out, False) == ["Pitwall's disk is filling up", *["Web search is down", "Web search is back"] * 2, "Web search is down",
+                                  "Pitwall's disk has room again", "Web search is back"], titles(out)
+    assert "Also failing: web search." in out[0]["message"] and "web search" not in out[6]["message"], (out[0], out[6])
+    assert "keeps happening" in out[5]["message"] and out[7]["m"] == 260 + 60, (out[5], out[7])
+
+
+def test_chat_has_two_checks_and_comes_back_once():
+    """Each got an alert, because the first one also named the dashboard. The last one says that chat is back."""
+    out, _ = sim(300, {"open-webui-http": [(30, 100)], "service:pitwall-dash": [(33, 130)], "container:open-webui": [(60, 110)]},
+                 names=("mediaserver", "shakedown", *PITWALL, "service:pitwall-dash"))
+    assert [x["title"] for x in out].count("Pitwall chat is back") == 1 and out[-1]["m"] >= 130, titles(out)
+
+
+def test_a_busy_hour_only_delays_the_morning_summary():
+    busy = [(195, lambda st, now: st["sent"].extend([now] * inc.MAX_AN_HOUR))]                  # 09:15
+    out, st = sim(300, host(60, 66), do=busy, st=inc.new_state())
+    assert [(x["m"], x["title"]) for x in out] == [(255, "Small things since yesterday")] and "07:00 (6 min)" in out[0]["message"], out
+    # the daily health check carries the summary; when it can't go out, the summary isn't lost with it
+    st = inc.new_state()
+    st["sent"], st["short"] = [T0] * inc.MAX_AN_HOUR, [["shakedown", T0, T0 + 60, True]]
+    inc.take(st, T0, {"title": "Pitwall is fine", "message": "x", "from": "health check", "time": T0})
+    assert st["short"] and st["summary_day"] == "", st
+
+
+def test_a_late_all_clear_is_left_out_when_there_is_a_new_alert():
+    st, now = inc.new_state(), T0
+    st["sent"] = [now] * inc.MAX_AN_HOUR                                      # too many messages, so this one waits for the summary
+    assert not inc.push(st, now, "all clear", "Pitwall chat is back", [], 2, 1, back=["chat", "web search"])
+    assert inc.small_things(st, now) == ["06:00 Pitwall chat is back. Also fine again: web search."], inc.small_things(st, now)
+    st["incidents"] = [{"told": now, "checks": ["container:search-router"]}]
+    assert inc.small_things(st, now) == ["06:00 Pitwall chat is back"], inc.small_things(st, now)
+    st["incidents"] += [{"told": now, "checks": ["open-webui-http"]}]
+    assert inc.small_things(st, now) == [], inc.small_things(st, now)
+
+
 def test_two_faults_at_once_do_not_hide_a_third():
     names, search = [*PITWALL, "workspace-mount"], {"container:search-router": [(30, 200)]}
     out, _ = sim(300, {"workspace-mount": [(29, 290)], "service:docker": [(30, 60)], **search}, names=names)
@@ -373,10 +434,12 @@ class Owner:
         named = lambda y: {w[0].lower() + w[1:] for w in re.split(", | and ", y)}
         fine, wrong = set(), set()
         for y in x["message"].splitlines():
-            if y.startswith("Also fine again: "):
-                fine |= named(y[len("Also fine again: "):-1])
+            if "Also fine again: " in y:
+                fine |= named(y.partition("Also fine again: ")[2][:-1])
             if y.startswith("Also failing: "):
                 wrong |= named(y[len("Also failing: "):-1])
+            if y.startswith("Still open: ") and not y.endswith("(quiet)."):
+                wrong |= {s.label[0].lower() + s.label[1:] for s in checks if y.startswith(f"Still open: {s.title} ")}
         for s in checks:
             label = s.label[0].lower() + s.label[1:]
             if s.over and x["title"].startswith((s.over, f"{inc.upper(s.label)} is fine again")) or s.over and f" {s.over}" in x["message"]:
@@ -398,14 +461,19 @@ class Owner:
         members = [n for i in st["incidents"] for n in i["checks"]]
         assert len(members) == len(set(members)), (self.seed, m, "one check in two incidents", members)
         full = len([t for t in st["sent"] if now - t < 3600]) >= inc.MAX_AN_HOUR
+        knows = lambda n: checks[n].label[0].lower() + checks[n].label[1:] in self.wrong
         for n, s in checks.items():
             if s.priority > inc.SUMMARY and inc.due(st, n, now) and not inc.quiet_now(st, s.area, now):
-                assert s.label[0].lower() + s.label[1:] in self.wrong or (full and s.priority < inc.HIGH), \
+                # Docker stops again and again: then the Workspace that stays away belongs to that, until Docker holds
+                assert knows(n) or any(knows(up) for up in inc.upstream(n) if up in checks) or (full and s.priority < inc.HIGH), \
                     (self.seed, m, n, "is wrong and nobody was told")
         for area, q in st["quiet"].items():
             up = inc.fine_since(st, inc.MACHINE[area])
             if q["until"] is None and up is not None:
                 assert now - max(up, q["from"]) <= (inc.SETTLED if up > q["from"] else inc.DAY) + M, (self.seed, m, area, "is still quiet")
+
+
+FOUND = (74, 180, 188, 233, 236, 288, 318, 383, 421, 456)       # each of these found a mistake once
 
 
 def random_run(seed):
@@ -415,10 +483,11 @@ def random_run(seed):
     names = ["mediaserver", "shakedown", *PITWALL, "service:pitwall-workspace-firewall", "service:pitwall-dash", "workspace-mount",
              "backup-copy"]
     down = {}
+    often, gap = r.choice([(0.8, 900), (0.8, 900), (0.97, 40)])             # one in three: things that keep failing
     for n in names:
         t = 0
-        while r.random() < 0.8 and t < span:
-            t += r.randint(5, 900)
+        while r.random() < often and t < span:
+            t += r.randint(2, gap)
             length = r.choice([1, 3, 8, 11, 13, 20, 45, 200, 900])
             down.setdefault(n, []).append((t, t + length))
             t += length
@@ -449,6 +518,9 @@ def random_run(seed):
         assert len(x["title"]) < 75 and "None" not in x["title"] + x["message"], (seed, x)
         if x["kind"] == "alert" and "MEDIASERVER is down" == x["title"]:
             assert any(a <= x["m"] < b and x["m"] - a >= 12 for a, b in down["mediaserver"]), (seed, x)
+    for title in {x["title"] for x in out if x["kind"] == "alert" and x["inc"]}:
+        at = [x["m"] for x in out if x["title"] == title and x["kind"] == "alert"]
+        assert all(sum(0 <= b - a < 180 for b in at) <= inc.AGAIN + 2 for a in at), (seed, title, "rings again and again", at)
     calm = [x for x in out if not (x["kind"] == "alert" and x["priority"] >= inc.HIGH)]
     for i in calm:
         assert sum(1 for x in calm if 0 <= x["m"] - i["m"] < 60) <= inc.MAX_AN_HOUR, seed
@@ -469,6 +541,6 @@ if __name__ == "__main__":
     total = 0
     if not failed:
         with concurrent.futures.ProcessPoolExecutor(max_workers=max(1, (os.cpu_count() or 2) - 1)) as pool:
-            total = sum(pool.map(random_run, range(runs), chunksize=4))
-    print(f"{len(tests) - failed} of {len(tests)} rules hold" + (f"; {runs} random runs of 5 days, {total} messages, nothing wrong" if not failed else ""))
+            total = sum(pool.map(random_run, [*range(runs), *FOUND], chunksize=2))
+    print(f"{len(tests) - failed} of {len(tests)} rules hold" + (f"; {runs + len(FOUND)} random runs of 5 days, {total} messages, nothing wrong" if not failed else ""))
     sys.exit(bool(failed))

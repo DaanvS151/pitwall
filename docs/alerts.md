@@ -17,6 +17,7 @@ rules sends two if you do nothing, and none if you say beforehand that you're wo
 | It has answered again for 15 minutes | "MEDIASERVER is back", with how long it was off |
 | It is off for less than 12 minutes | Nothing. It is mentioned the next morning |
 | 4 short outages within 3 hours | "MEDIASERVER keeps dropping out", once |
+| The same thing goes down for the third time within 3 hours | The third alert is the last one. "It's back" follows when it has been fine for an hour |
 | Plex, the relay or Shakedown fails while MEDIASERVER is fine | One normal alert after 20 minutes (Plex: after the next hourly check) |
 | Something on Pitwall fails (chat, Workspace, disk, firewall, backup, budget) | One alert after about 6 minutes (budget and backup: at once) |
 | Small things: a search feed failing, a short outage, a graphics driver error | One silent message at 09:20, only if there is something |

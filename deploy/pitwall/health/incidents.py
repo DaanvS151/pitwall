@@ -7,6 +7,7 @@ in st["outbox"]. Why it exists (owner's to-do, 2026-12-20): one power-off for BI
   * One incident: one alert, and one all-clear when it is over.
   * A symptom is not an incident. While something a check runs on is down, the check is part of that.
   * What has recovered leaves its incident, so the next time it fails is a new alert.
+  * The third alert in three hours about the same thing is the last one until it has been fine for an hour.
   * A short outage is not an incident. Every check has its own patience; only a run of short ones is reported.
   * Quiet time silences one machine and ends by itself an hour after the machine is back, whatever else still fails on it.
   * What nobody has to act on now goes into one summary in the morning.
@@ -30,6 +31,7 @@ SETTLED = HOUR                # quiet time ends this long after the machine is b
 QUIET_UNUSED = 12 * HOUR      # quiet time that nothing happened in
 QUIET_MOST = DAY              # quiet time while the machine itself never went down, but something small on it fails
 SHORT_RUN, SHORT_WINDOW = 4, 3 * HOUR           # this many short outages in this time is worth one message
+AGAIN = 3                     # this many alerts about one thing in SHORT_WINDOW: silence until it has been fine for SETTLED
 GAP = 10 * MIN                # longer than this between two runs: this script wasn't watching, so clocks start again
 STALE = 2 * DAY               # a check nobody has reported on for this long is forgotten
 STALE_CHANGES = 14 * DAY      # the same for what MEDIASERVER's scripts report: only changes, so silence is normal there
@@ -174,7 +176,7 @@ def upper(s: str) -> str:
 # --- state ------------------------------------------------------------------------------------------------------------
 
 def new_state() -> dict:
-    return {"checks": {}, "incidents": [], "quiet": {}, "planned": {}, "short": [], "short_told": {}, "summary": [],
+    return {"checks": {}, "incidents": [], "quiet": {}, "planned": {}, "short": [], "short_told": {}, "rang": [], "summary": [],
             "summary_day": "", "gpu": 0, "outbox": [], "sent": [], "recent": [], "next": 1, "last": 0}
 
 
@@ -212,19 +214,20 @@ def due(st: dict, name: str, now: float) -> bool:
     return start is not None and now - start >= patience(st, name) * MIN and not switched_off(st, name)
 
 
-def note(st: dict, now: float, text: str) -> None:
+def note(st: dict, now: float, text: str, back: list[str] | None = None) -> None:
+    """A line for the morning summary. back = what it says is fine again: small_things() leaves out what has an alert by then."""
     if not any(s["text"] == text for s in st["summary"]):
-        st["summary"].append({"at": now, "text": text})
+        st["summary"].append({"at": now, "text": text, **({"back": back} if back else {})})
 
 
 def push(st: dict, now: float, kind: str, title: str, lines: list[str], priority: int, inc: int | None = None,
-         click: str = "alerts") -> bool:
+         click: str = "alerts", back: list[str] | None = None) -> bool:
     """Hand one message over for sending. pitwall-health sends the outbox and keeps what it couldn't deliver. False when there
     were too many this hour: an incident then tries again every minute, anything else goes into the morning summary."""
     st["sent"] = [t for t in st["sent"] if now - t < HOUR]
     if len(st["sent"]) >= MAX_AN_HOUR and not (kind == "alert" and priority >= HIGH):
         if not (kind == "alert" and inc):
-            note(st, now, f"{clock(now, now)} {title}")
+            note(st, now, f"{clock(now, now)} {title}", back)
         return False
     st["sent"].append(now)
     if len(st["sent"]) == MAX_AN_HOUR:
@@ -296,12 +299,10 @@ def take(st: dict, now: float, ev: dict) -> None:
     elif re.match(r"(?i)media ?server is (down|up)\b", title) or title in ("Pitwall: unreachable", "Pitwall: back"):
         pass    # healthchecks.io and the old Windows watch: both are measured here directly
     elif ev.get("from") == "health check":
-        lines = [text]
-        if st["summary_day"] != f"{datetime.fromtimestamp(now, SAST):%F}":
-            st["summary_day"] = f"{datetime.fromtimestamp(now, SAST):%F}"
-            lines += summary_lines(st, now)
-            st["summary"], st["short"] = [], []
-        push(st, now, "health check", title, lines, min(HIGH, int(ev.get("priority") or NORMAL)), click=ev.get("click") or "alerts")
+        first = st["summary_day"] != f"{datetime.fromtimestamp(now, SAST):%F}"
+        if push(st, now, "health check", title, [text, *(summary_lines(st, now) if first else [])],
+                min(HIGH, int(ev.get("priority") or NORMAL)), click=ev.get("click") or "alerts") and first:
+            summed_up(st, now)
     elif quiet_now(st, "mediaserver", now) or now - at > 3 * HOUR:
         note(st, now, f"{title}: {text}"[:300])
     else:
@@ -389,6 +390,17 @@ def still_wrong(st: dict) -> set[str]:
     return {spec(n).label for n in st["checks"] if bad(st, n)}
 
 
+def enough(inc: dict, name: str) -> int:
+    """How long this check must have been fine before it is over. Longer for something that keeps failing: a machine in a crash
+    loop would ring all night."""
+    return SETTLED if inc.get("often") and name == inc["checks"][0] else spec(name).clear * MIN
+
+
+def covers(inc: dict, name: str) -> bool:
+    """This incident's all-clear will name that check: it has it (or chat's other check), or something it runs on."""
+    return any(spec(n).label == spec(name).label or n in upstream(name) for n in inc["checks"])
+
+
 def tell(st: dict, inc: dict, now: float, lead: str = "", title: str = "") -> bool:
     """Send the alert: about the first of its checks, and naming what else is wrong on that machine by itself. That becomes
     part of this incident, unless it has one, or is louder than this and so gets an alert of its own."""
@@ -408,10 +420,15 @@ def tell(st: dict, inc: dict, now: float, lead: str = "", title: str = "") -> bo
     also = [n for n in st["checks"] if spec(n).area == inc["area"] and trouble_since(st, n, now) is not None and (n in known or (
         SUMMARY < spec(n).priority <= inc["priority"] and (due(st, n, now) or not n.startswith("stack:"))))]
     labels = {spec(n).label for n in also} - {s.label}
+    before = [at for n, at in st["rang"] if n == name and now - at < SHORT_WINDOW]
+    often = len(before) + 1 >= AGAIN
     if not push(st, now, "alert", title or s.title,
-                [lead, first, s.say, f"Also failing: {listed(sorted(labels))}." if labels else ""], inc["priority"], inc["id"]):
+                [lead, first, s.say, f"Also failing: {listed(sorted(labels))}." if labels else "",
+                 f"It keeps happening: this is alert {len(before) + 1} since {clock(before[0], now)}. You will hear again when it has "
+                 "been fine for an hour." if often else ""], inc["priority"], inc["id"]):
         return False
-    inc["told"] = now
+    inc["told"], inc["often"] = now, often
+    st["rang"] = [[n, at] for n, at in st["rang"] if now - at < SHORT_WINDOW] + [[name, now]]
     inc["checks"] = [*inc["checks"], *(n for n in also if n not in known and n not in inc["checks"])]
     return True
 
@@ -424,7 +441,7 @@ def catch_up(st: dict, inc: dict, now: float) -> None:
     if not left:
         return                                          # all fine (close_incidents), or it may still be starting up
     wrong = still_wrong(st)
-    over = [n for n in here if spec(n).label not in wrong and now - st["checks"][n]["back"] >= spec(n).clear * MIN]
+    over = [n for n in here if spec(n).label not in wrong and now - st["checks"][n]["back"] >= enough(inc, n)]
     head, start, was_quiet = here[0], trouble_since(st, left[0], now), inc.get("was_quiet")
     mine = [m for m in st["outbox"] if m["inc"] == inc["id"]]
     unsent = [m for m in mine if "wait" not in m]       # with "wait" it probably did arrive (pitwall-health)
@@ -440,8 +457,9 @@ def catch_up(st: dict, inc: dict, now: float) -> None:
         inc["checks"], inc["left"] = [n for n in here if n not in over], done       # what the phone was told still holds
         inc.pop("was_quiet", None)
         return
-    wait = [n for n in here if n not in left and n not in over]     # may still be starting up, or hang on something else
-    new = {**inc, "checks": left + wait, "from": start, "priority": spec(left[0]).priority, "left": done}
+    # What may still be starting up, or hangs on something else, isn't in this message: it can raise its own alert.
+    owed = sorted({*done, *(n for n in here if n not in left)} - ({head} if head in over else set())) if inc["told"] else []
+    new = {**inc, "checks": left, "from": start, "priority": spec(left[0]).priority, "left": owed}
     if not tell(st, new, now, lead, title):
         return
     if head in over:                                    # what still waits to go out has been overtaken
@@ -496,24 +514,32 @@ def close_incidents(st: dict, now: float) -> None:
         below = [n for n in st["checks"] if spec(n).area == inc["area"] and spec(n).priority > SUMMARY
                  and set(upstream(n)) & set(checks) and not any(n in i["checks"] for i in st["incidents"] if i is not inc)]
         s, wrong = spec(inc["checks"][0]), still_wrong(st)
-        if any(bad(st, n) for n in checks) or any(trouble_since(st, n, now) is not None for n in below) or s.label in wrong:
+        told = [i for i in st["incidents"] if i is not inc and i["told"]]
+        again = {n: next((i for i in told if covers(i, n)), None) for n in inc.get("left", []) if spec(n).label in wrong}
+        if any(bad(st, n) for n in checks) or any(trouble_since(st, n, now) is not None for n in below) or s.label in wrong \
+                or None in again.values():              # it still has to name that one, or see it become an alert
             continue
         end = max(st["checks"][n]["back"] for n in checks)
         calm = max(st["checks"][n]["back"] for n in checks + below)     # since when all of it has been fine
-        hold = max(spec(n).clear * MIN for n in checks)
+        hold = max(enough(inc, n) for n in checks)
         if now - calm < (max(hold, SETTLED) if quiet_now(st, inc["area"], now) else hold):
             continue
         st["incidents"].remove(inc)
-        times = lasted(inc["from"], end, now)
         unsent = [m for m in st["outbox"] if m["inc"] == inc["id"] and "wait" not in m]
         st["outbox"] = [m for m in st["outbox"] if m["inc"] != inc["id"]]
-        if inc["told"] and not unsent:
-            also = sorted({spec(n).label for n in inc["checks"] + below + inc.get("left", [])} - wrong - {s.label})
-            push(st, now, "all clear", s.over, [f"Down {times}." if inc["area"] == "mediaserver" else f"It lasted {times}.",
-                                                f"Also fine again: {listed(also)}." if also else "",
-                                                inc.get("why", ""),
+        twin = next((i for i in told if any(spec(n).label == s.label for n in i["checks"])), None)
+        if inc["told"] and not unsent and twin:         # chat has two checks and got two alerts: the last one says it is back
+            twin["left"] = sorted({*twin.get("left", []), *inc["checks"], *below, *inc.get("left", [])})
+        elif inc["told"] and not unsent:
+            for n, i in again.items():
+                i["left"] = sorted({*i.get("left", []), n})
+            others = {spec(n).label for i in told for n in i["checks"]}
+            also = sorted({spec(n).label for n in inc["checks"] + below + inc.get("left", [])} - wrong - others - {s.label})
+            how = (f"On and off until {clock(end, now)}. It has been fine for an hour now." if inc.get("often") else
+                   f"{'Down' if inc['area'] == 'mediaserver' else 'It lasted'} {lasted(inc['from'], end, now)}.")
+            push(st, now, "all clear", s.over, [how, f"Also fine again: {listed(also)}." if also else "", inc.get("why", ""),
                                                 QUIET_IS_OVER if inc.get("was_quiet") else ""],
-                 max(SUMMARY, inc["priority"] - 2), inc["id"])
+                 max(SUMMARY, inc["priority"] - 2), inc["id"], back=[s.label, *also])
         else:                                           # never told, or the alert is still waiting to go out
             untold(st, inc["checks"][0], inc["from"], end, bool(unsent))
             if inc.get("why"):
@@ -534,17 +560,22 @@ def short_outages(st: dict, now: float) -> None:
                   "It is answering right now."], NORMAL)
 
 
+def summed_up(st: dict, now: float) -> None:
+    st["summary_day"], st["summary"], st["short"] = f"{datetime.fromtimestamp(now, SAST):%F}", [], []
+
+
 def morning(st: dict, now: float) -> None:
     """Once a day, if there is anything in it. Known outages are added, but aren't a reason to send it on their own,
-    except on Mondays."""
+    except on Mondays. With too many messages this hour it waits."""
     local = datetime.fromtimestamp(now, SAST)
     if (local.hour, local.minute) < MORNING or st["summary_day"] == f"{local:%F}":
         return
-    st["summary_day"] = f"{local:%F}"
     lines, news = summary_lines(st, now), bool(st["summary"] or st["short"])
     if news or (lines and local.weekday() == 0):
+        if len([t for t in st["sent"] if now - t < HOUR]) >= MAX_AN_HOUR:
+            return
         push(st, now, "summary", "Small things since yesterday" if news else "Still open", lines, SUMMARY)
-    st["summary"], st["short"] = [], []
+    summed_up(st, now)
 
 
 def small_things(st: dict, now: float) -> list[str]:
@@ -553,21 +584,27 @@ def small_things(st: dict, now: float) -> list[str]:
         runs = [f"{clock(a, now)} ({span(b - a)})" for n, a, b, _ in st["short"] if n == name]
         often = {1: "once", 2: "twice"}.get(len(runs), f"{len(runs)} times")
         lines.append(f"{upper(spec(name).label)} had trouble {often}: {listed(runs[-6:])}.")
-    return lines + [s["text"] for s in st["summary"]]
+    alerted = {spec(n).label for i in st["incidents"] if i["told"] for n in i["checks"]}
+    for s in st["summary"]:
+        also = [x for x in s.get("back", [])[1:] if x not in alerted]
+        if s.get("back", [""])[0] not in alerted:
+            lines.append(s["text"] + (f". Also fine again: {listed(also)}." if also else ""))
+    return lines
 
 
-def about(st: dict, inc: dict) -> tuple[Check, float]:
-    """What an open incident is about right now, and since when. In quiet time its first check may be fine again."""
+def about(st: dict, inc: dict) -> tuple[Check, str, float]:
+    """What an open incident is about right now, its title, and since when. In quiet time its first check may be fine again."""
     name = next((n for n in inc["checks"] if bad(st, n)), inc["checks"][0])
-    return spec(name), inc["from"] if name == inc["checks"][0] else st["checks"][name]["bad"]
+    s, first = spec(name), name == inc["checks"][0]
+    return s, s.title + (" (on and off)" if first and inc.get("often") else ""), inc["from"] if first else st["checks"][name]["bad"]
 
 
 def summary_lines(st: dict, now: float) -> list[str]:
     lines = small_things(st, now)
     lines += [f"{spec(n).label} has been switched off since {clock(p['at'], now)}." for n, p in st["planned"].items() if switched_off(st, n)]
     for inc in st["incidents"]:
-        s, since = about(st, inc)
-        lines.append(f"Still open: {s.title} since {clock(since, now)}"
+        _, title, since = about(st, inc)
+        lines.append(f"Still open: {title} since {clock(since, now)}"
                      + (" (quiet)" if quiet_now(st, inc["area"], now) else "") + ".")
     return lines
 
@@ -614,8 +651,8 @@ def view(st: dict, now: float) -> dict:
         areas[area] = {
             "label": label, "quiet": q and {k: q[k] for k in ("from", "until", "why")}, "quiet_now": quiet_now(st, area, now),
             "switched_off": switched_off(st, area),
-            "incidents": [{"title": s.title, "text": s.say, "since": since, "told": i["told"], "priority": s.priority,
-                           "checks": i["checks"]} for i in inc for s, since in [about(st, i)]],
+            "incidents": [{"title": title, "text": s.say, "since": since, "told": i["told"], "priority": s.priority,
+                           "checks": i["checks"]} for i in inc for s, title, since in [about(st, i)]],
             "failing": sorted(n for n in st["checks"] if bad(st, n) and spec(n).area == area)}
     recent = [{k: r[k] for k in ("at", "kind", "title")} for r in st["recent"][-8:]]
     return {"at": now, "areas": areas, "recent": recent, "summary": small_things(st, now)}
