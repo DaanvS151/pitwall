@@ -1,6 +1,6 @@
 # Pitwall
 
-Personal, self-hosted AI platform on Open WebUI (v0.14.1), private over Tailscale. The UI and data run on an
+Personal, self-hosted AI platform on Open WebUI (v0.14.3), private over Tailscale. The UI and data run on an
 always-free Oracle ARM VM (`pitwall`), local inference on WORKSTATION (Strata), and cloud models come through
 OpenRouter. Two users: the owner and Isanne (whose Pitwall goes by "PowWow").
 
@@ -53,7 +53,7 @@ Open: <https://pitwall.tailbd2723.ts.net> · Dashboard: <https://pitwall.tailbd2
 | `deploy/pitwall/` | The pitwall VM: Docker Compose (Open WebUI, Workspace, search and image routers), Workspace image (officekit, OCR, skills), health checks and agent, backup, Workspace firewall, branding build |
 | `deploy/mediaserver/` | MEDIASERVER's Pitwall tasks: backup pull, shutdown note, crash and GPU alerts. Season pack limit for Sonarr |
 | `deploy/workstation/` | WORKSTATION: Strata launch and config, engine switch, benchmarks |
-| `infra/pitwall/` | `bootstrap.sh` (install, and `--check` for drift), security-update settings |
+| `infra/pitwall/` | `bootstrap.sh` (install, and `--check` for drift) and its tests, security-update settings |
 | `infra/oracle/` | VM launch script, cloud-init, security lists, Oracle-side check |
 | `infra/tailscale/` | Tailnet policy (and the default it replaced) |
 | `scripts/` | Open WebUI configuration as code (`owui_config.py`), chat tests, inventory scripts |

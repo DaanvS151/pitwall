@@ -54,6 +54,10 @@ password manager); the newest backup; logins for Oracle Cloud and Tailscale.
    (backup; phone alerts; the daily health agent and its venv;
    Workspace firewall; dashboard; automatic security updates with the 02:00 UTC reboot window), Tailscale Serve (443 → Open WebUI, 8443 → dashboard), then
    builds and starts the containers.
+   - Cut off, or a build that failed: run the same command again. It puts the backup's data back once more, so do this
+     before anyone chats.
+   - `REFUSED`: this repo has an older Open WebUI than the backup, and an older one can't open the backup's database.
+     Nothing was changed. Get the newest repo and repeat step 7.
 9. **Check:**
    - `sudo bash ~/pitwall/infra/pitwall/bootstrap.sh --check` → `NO DRIFT`
    - `sudo pitwall-health --status` → all ok; `sudo pitwall-health --test` → a phone notification

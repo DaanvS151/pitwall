@@ -4,7 +4,7 @@
 
 | Piece | Host | Address |
 | --- | --- | --- |
-| Open WebUI v0.14.1 | pitwall (Oracle A1) `/srv/pitwall` | <https://pitwall.tailbd2723.ts.net> (tailnet only, Tailscale Serve → 127.0.0.1:8080) |
+| Open WebUI v0.14.3 (since 2026-12-19) | pitwall (Oracle A1) `/srv/pitwall` | <https://pitwall.tailbd2723.ts.net> (tailnet only, Tailscale Serve → 127.0.0.1:8080) |
 | Local inference | WORKSTATION, Strata (since 2026-12-18; Unsloth Studio still installed, not running) | <http://workstation.tailbd2723.ts.net:8888/v1> (Tailscale Serve TCP → 127.0.0.1:8888), key `pitwall` (prefix c4d457cf; Strata accepts it and Pi's `pi-remote` key) |
 | Cloud inference | OpenRouter, workspace `pitwall` | <https://openrouter.ai/api/v1> (Slipstream, Scramble, image generation, the health agent's fallback) |
 | Workspace (documents, graphics, OCR) | pitwall, compose `open-terminal` (locally built image, own 40 GB volume, egress firewall) | attached to every engine as the `workspace` machine |
@@ -26,9 +26,40 @@
 
 ## Redeploy / update
 
-Copy the repo to pitwall (`~/pitwall`), check Open WebUI's log for in-flight chats, then `sudo bash ~/pitwall/infra/pitwall/bootstrap.sh`, and `--check` afterwards (NO DRIFT). Bootstrap runs `docker compose up -d --build` whenever anything changed, which recreates the containers: while people are using Pitwall, install a single changed file by hand instead.
+`infra/pitwall/bootstrap.sh` puts every changed file in place, then restarts or rebuilds only what that file belongs to (since 2026-12-22). If nothing relevant changed, it touches no container. Run these in the repo's folder on DAAN_CANVAS:
 
-Before changing the Open WebUI image tag: back up `/srv/pitwall/data` and read the release notes (v0.14.0 needed DB migrations and `async def` tools; for 0.14.2/0.14.3 see `docs/todo.md`).
+1. Copy the repo to pitwall:
+   ```bash
+   tar -czf - infra deploy/pitwall dashboard | ssh pitwall 'mkdir -p ~/pitwall && tar -xzf - -C ~/pitwall && sed -i "s/\r$//" ~/pitwall/infra/*/*.sh'
+   ```
+2. See what it would do. This changes nothing:
+   ```bash
+   ssh pitwall 'sudo bash ~/pitwall/infra/pitwall/bootstrap.sh --check'
+   ```
+   `DRIFT` = something that differs. `a normal run would then do: …` = every restart and rebuild that follows.
+3. If that mentions `docker compose`, check that nobody is chatting (0 = nobody in the last 5 minutes):
+   ```bash
+   ssh pitwall 'sudo docker logs open-webui --since 5m 2>&1 | grep -c "POST /api/chat/completions"'
+   ```
+4. Do it, then check again:
+   ```bash
+   ssh pitwall 'sudo bash ~/pitwall/infra/pitwall/bootstrap.sh'
+   ssh pitwall 'sudo bash ~/pitwall/infra/pitwall/bootstrap.sh --check'
+   ```
+   It worked if these end with `0 problem(s) left` and `NO DRIFT`.
+
+- **Cut off, or a build that failed:** run it again. It finishes what was left; until then `--check` lists it as `not done yet`.
+- **Undo:** put the old files back in the repo and repeat the steps. This doesn't work for Open WebUI's version (see below).
+- **`REFUSED`:** this copy of the repo has an older Open WebUI than the server runs, and an older one can't open the newer database. Nothing was changed. Get the newest repo and start again.
+- **Going back to an older Open WebUI on purpose** needs the snapshot from before the upgrade. Chats made since then stay behind in `data/open-webui.newer`. Run this on pitwall, then set the same version in the repo:
+  ```bash
+  cd /srv/pitwall && docker compose stop open-webui
+  sudo mv data/open-webui data/open-webui.newer && sudo cp -a data/<snapshot> data/open-webui
+  sed -i 's|open-webui/open-webui:v.*|open-webui/open-webui:v<old version>|' compose.yaml && docker compose up -d open-webui
+  ```
+- **Retiring a unit or file:** deleting it from the repo leaves it on the server. Add it to `RETIRED` in `bootstrap.sh`, and delete it from `~/pitwall` on the server too, because step 1 never deletes.
+
+Before changing the Open WebUI image tag: back up `/srv/pitwall/data` and read the release notes (v0.14.0 needed DB migrations and `async def` tools; how 0.14.3 went: `docs/decisions.md`, 2026-12-19).
 
 ## Settings that only apply on first boot
 
@@ -81,7 +112,7 @@ The model picker has three entries (Scramble since 2026-12-19), in this order. N
 - **Follow-up suggestion chips**: off (`system_model.follow_up.enable`).
 - **Title and tags prompts** trim each message to 3,000 / 1,500 characters (Open WebUI's default text plus `|middletruncate:N`): a pasted long document no longer costs the chat's model two extra full reads (on Redline 20–30 s each, which also held up the next message).
 - **Context compaction** (Admin > Settings > Chats, set by `owui_config.py`): on. Before each message and between tool steps Open WebUI sizes the chat from the last reply's reported tokens; above the engine's threshold it summarises the oldest ~60% of messages with the chat's own model (Redline chats stay on the workstation) and keeps the summary on the chat. Thresholds (model param `compact_token_threshold`): Redline 140,000 of 196,608; Slipstream 950,000 of Ember's 1,048,576; Scramble 200,000 (cost: a cache miss at 950K would cost more than the weekly budget); anything else 140,000 (cap 950,000).
-- **Test the real web-chat path** (saved chat → built-in tools attached): `python -I scripts/owui_webchat_test.py <model_id> "<prompt>" ["<follow-up>"…] [--effort X] [--keep]`.
+- **Test the real web-chat path** (saved chat → built-in tools attached): `python -I scripts/owui_webchat_test.py <model_id> "<prompt>" ["<follow-up>"…] [--effort X] [--search] [--image] [--machine workspace] [--tools ID,ID] [--keep]`.
 - An already-open Pitwall tab/PWA only refreshes the model list on reload: after WORKSTATION goes off/on, reload to see Redline disappear/appear.
 
 ## Branding (options 1–3, live 2026-12-17)

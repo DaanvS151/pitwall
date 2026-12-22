@@ -64,7 +64,7 @@ the dark surface (new `#5AB26B`, from the cache `#857C69` as a context grey).
 `infra/pitwall/bootstrap.sh` installs it: the files in `/opt/pitwall-dash`, the Oracle SDK venv, the unit, and
 Tailscale Serve 8443 → 127.0.0.1:8090. First-time secrets go into `/etc/pitwall-dash` by hand (see bootstrap.sh).
 
-**Update:** copy the changed files into `/opt/pitwall-dash/`, then `sudo systemctl restart pitwall-dash`.
+**Update:** run `bootstrap.sh` as in [`../docs/deployment.md`](../docs/deployment.md) (Redeploy / update). It installs the changed files and restarts the dashboard only when `server.py`, `sources.py`, `local_sources.py` or the unit changed; the pages in `static/` are live at once.
 **Remove:** `sudo tailscale serve --https=8443 off`, `sudo systemctl disable --now pitwall-dash`, then `sudo rm -rf /opt/pitwall-dash /etc/pitwall-dash /etc/systemd/system/pitwall-dash.service`.
 
 ## Run on the laptop (dev)

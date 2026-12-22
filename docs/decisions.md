@@ -19,6 +19,28 @@ Newest first. Each: what, why, consequences.
   - Notes that relied on the shared South African context need their own line about it.
   - Changing the prompt by hand in Open WebUI and in this repo must go together: `owui_config.py` writes the repo's copy over the live one. `--dry-run` says `same` for all three engines when they match.
 
+## 2026-12-19 (Open WebUI 0.14.3)
+
+- **Upgraded Open WebUI 0.14.1 → 0.14.3** (user: "Go ahead and upgrade webui now. And test for no regression after"). Both releases carry security fixes.
+- **Checked before the switch:**
+  - The tab-title patch's line is unchanged in 0.14.3.
+  - Uvicorn trusts forwarded headers, and Tailscale Serve sends `X-Forwarded-Proto: https` (shown with a throwaway echo endpoint, removed afterwards). So 0.14.2's browser session binding works behind Serve.
+  - Nobody was chatting.
+- **How:**
+  - Image pulled first.
+  - Open WebUI stopped and its data snapshotted to `/srv/pitwall/data/open-webui.pre-0.14.3-20261219` (1.3 GB).
+  - Only the `open-webui` container recreated. Down about 75 seconds, with one clean migration ("add nonce table").
+  - Rollback: restore the snapshot and switch the image back to v0.14.1.
+- **Workspace "Open WebUI Access" left at 0.14.2's new default (off).** Our machine had no saved preference. The setting gates Open WebUI's own text extraction for `read_file`, which we never used, and a tunnel that lets programs on the machine act as the user. Off is safer: model-written code in the Workspace can't use the user's account. Documents still work (tested below).
+- **Regression test passed:**
+  - Every Open WebUI setting matches `owui_config.py`: connections, all model entries, access grants, defaults and order, Shakedown, Workspace, images, prompts, compaction, web search.
+  - Plain answers on Redline, Slipstream and Scramble.
+  - Through saved chats: web search on Slipstream and on Redline, a Word document in the Workspace (skills, commands, write, display), Shakedown (`watching`), and image generation (one image router request). Test chats, the document and the image files were deleted afterwards.
+  - Slipstream's status line, all 17 `pitwall-health` checks, the dashboard reading the upgraded database, the health agent's report chat (created and deleted), branding files, the server-side name "Pitwall", and the sign-in page.
+  - Tonight's backup doesn't include the snapshot.
+  - `owui_webchat_test.py` gained `--machine ID` and `--image`. Without them it can't test the Workspace or image generation the way the web UI sends them.
+- **Consequence:** browser sessions moved to cookies, so both users sign in once more (browser and phone), with MFA for the admin. The snapshot and the old image go after a quiet week (todo).
+
 ## 2026-12-19 (repo on GitHub, budget alert, docs brought up to date)
 
 - **The repo is in git and on GitHub:** private `DaanvS151/pitwall` (user: "initialize git and push this to my private github like the media stack … We don't need automatic pushing or anything just sync to remote once now").
