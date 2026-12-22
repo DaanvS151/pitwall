@@ -401,6 +401,12 @@ def covers(inc: dict, name: str) -> bool:
     return any(spec(n).label == spec(name).label or n in upstream(name) for n in inc["checks"])
 
 
+def twin_of(st: dict, inc: dict) -> dict | None:
+    """Chat has two checks and can have two alerts. Another open one about the same thing: that one says when it is back."""
+    label = spec(inc["checks"][0]).label
+    return next((i for i in st["incidents"] if i["id"] != inc["id"] and i["told"] and any(spec(n).label == label for n in i["checks"])), None)
+
+
 def tell(st: dict, inc: dict, now: float, lead: str = "", title: str = "") -> bool:
     """Send the alert: about the first of its checks, and naming what else is wrong on that machine by itself. That becomes
     part of this incident, unless it has one, or is louder than this and so gets an alert of its own."""
@@ -451,7 +457,9 @@ def catch_up(st: dict, inc: dict, now: float) -> None:
     unsent = [m for m in mine if "wait" not in m]       # with "wait" it probably did arrive (pitwall-health)
     done = sorted({*inc.get("left", []), *over} - {head})        # the all-clear names them
     lead, title = "Quiet time is over and this is still going on." if was_quiet else "", ""
-    if head in over and inc["told"] and not unsent:     # MEDIASERVER is back, but Plex isn't
+    heard = head in over and inc["told"] and not unsent
+    twin = twin_of(st, {**inc, "checks": here}) if heard else None
+    if heard and not twin:                              # MEDIASERVER is back, but Plex isn't
         s, what = spec(head), spec(left[0]).label
         title = f"{s.over if s.over.endswith('is back') else upper(s.label) + ' is fine again'}, but {what} isn't"
         verb = "was down" if head == "mediaserver" else "had trouble"
@@ -468,7 +476,9 @@ def catch_up(st: dict, inc: dict, now: float) -> None:
         return
     if head in over:                                    # what still waits to go out has been overtaken
         st["outbox"] = [m for m in st["outbox"] if m not in mine]
-        if not title:                                   # nobody heard about that one: morning summary
+        if twin:
+            twin["left"] = sorted({*twin.get("left", []), head})
+        elif not title:                                 # nobody heard about that one: morning summary
             untold(st, head, inc["from"], st["checks"][head]["back"], bool(unsent))
     for k in ("why", "was_quiet"):
         new.pop(k, None), inc.pop(k, None)
@@ -531,7 +541,7 @@ def close_incidents(st: dict, now: float) -> None:
         st["incidents"].remove(inc)
         unsent = [m for m in st["outbox"] if m["inc"] == inc["id"] and "wait" not in m]
         st["outbox"] = [m for m in st["outbox"] if m["inc"] != inc["id"]]
-        twin = next((i for i in told if any(spec(n).label == s.label for n in i["checks"])), None)
+        twin = twin_of(st, inc)
         if inc["told"] and not unsent and twin:         # chat has two checks and got two alerts: the last one says it is back
             twin["left"] = sorted({*twin.get("left", []), *inc["checks"], *below, *inc.get("left", [])})
         elif inc["told"] and not unsent:

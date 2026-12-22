@@ -363,6 +363,19 @@ def test_chat_has_two_checks_and_comes_back_once():
     assert [x["title"] for x in out].count("Pitwall chat is back") == 1 and out[-1]["m"] >= 130, titles(out)
 
 
+def test_chat_is_not_back_while_its_other_alert_is_open():
+    """Chat's first alert also named the dashboard, which stays down. The container's own alert is still open then."""
+    st = inc.new_state()
+    st.update(last=T0 - M, summary_day="2026-12-20", next=3)
+    fine = {"bad": None, "good": T0 - 600, "back": T0 - 600, "detail": "x", "read": T0}
+    down = {"bad": T0 - 1800, "good": None, "back": 0, "detail": "x", "read": T0}
+    st["checks"] = {"open-webui-http": dict(fine), "service:pitwall-dash": dict(down), "container:open-webui": dict(fine)}
+    st["incidents"] = [{"id": 1, "area": "pitwall", "checks": ["open-webui-http", "service:pitwall-dash"], "from": T0 - 3600, "told": T0 - 3000, "priority": 4},
+                       {"id": 2, "area": "pitwall", "checks": ["container:open-webui"], "from": T0 - 3600, "told": T0 - 3000, "priority": 4, "often": True}]
+    inc.step(st, T0, {"open-webui-http": (True, ""), "service:pitwall-dash": (False, "x"), "container:open-webui": (True, "")})
+    assert not any("chat is back" in x["title"] for x in st["outbox"]) and len(st["incidents"]) == 2, st["outbox"]
+
+
 def test_a_busy_hour_only_delays_the_morning_summary():
     busy = [(195, lambda st, now: st["sent"].extend([now] * inc.MAX_AN_HOUR))]                  # 09:15
     out, st = sim(300, host(60, 66), do=busy, st=inc.new_state())
@@ -492,7 +505,7 @@ class Owner:
                 assert now - max(up, q["from"]) <= (inc.SETTLED if up > q["from"] else inc.DAY) + M, (self.seed, m, area, "is still quiet")
 
 
-FOUND = (74, 180, 188, 233, 236, 283, 288, 318, 383, 421, 456, 495, 576, 839, 932, 1280)       # each of these found a mistake once
+FOUND = (74, 180, 188, 233, 236, 283, 288, 318, 383, 421, 456, 495, 576, 839, 932, 1280, 2939)       # each of these found a mistake once
 
 
 def random_run(seed):
