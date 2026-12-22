@@ -4,8 +4,15 @@ What to do if the pitwall VM is lost (reclaimed, broken, deleted). Everything is
 backup; nothing else is needed. Expected time: about an hour, most of it waiting.
 
 **You need:** DAAN_CANVAS with this repo; the backup private key (`.secrets/pitwall-backup-age.key`, also in the
-password manager); the newest backup (Google Drive `My Drive\Pitwall Backup\`, pulled nightly by MEDIASERVER);
-logins for Oracle Cloud and Tailscale.
+password manager); the newest backup; logins for Oracle Cloud and Tailscale.
+
+**The newest backup** is the file with the latest date in its name, in one of these places:
+
+- Google Drive `My Drive\Pitwall Backup\laptop\`: fetched by the laptop, if you have set that up (`docs/backups.md`).
+  Without Google Drive on the laptop: `Documents\Pitwall Backup\` there. `Get-Content $HOME\pitwall-backup\folder.txt`
+  in PowerShell on the laptop says which folder it is.
+- Google Drive `My Drive\Pitwall Backup\`: fetched by MEDIASERVER. Nothing newer than 20 December 2026 until that
+  machine is back.
 
 | Layer | Defined in | Drift check |
 | --- | --- | --- |
