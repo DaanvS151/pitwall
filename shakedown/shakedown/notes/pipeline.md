@@ -37,6 +37,7 @@
 - Cutoff 1080p. UPGRADES OFF: the first acceptable copy is final. minFormatScore -1000.
 - Custom formats: "Reject hardcoded subs or cam" -10000 (title regex HC, HARDSUB, CAM, TS, TC, SCR, R5, VOSTFR...); "Reject foreign dub" -10000; "Extra dub languages" -500 (still allowed); "Prefer English" +10; "Prefer dual audio" +10; "Released before 1980" 0 (profile 9: -10000).
 - Size (MB per minute, min/preferred/max): 1080p 2/95/150; 720p 1/50/80. A 2-hour film can legally be ~240 MB.
+- Whole season packs (Sonarr): a ceiling is PREPARED, NOT APPLIED (2026-12-22). Until it is, only the MB per minute counts, so a pack of 25 x 24 min may be 88 GB (an 81.2 GB one was taken 2026-12-19). It will be the custom format "Season pack too big": season packs and batches of episodes over 40 GB (the owner may pick another number), -10000 in every Sonarr profile in use. It is on only if Sonarr has that custom format: file_report on a TV episode then lists it as a rule. Script: Pitwall repo, deploy/mediaserver/season_pack_limit.py.
 - Propers/repacks: do not upgrade. Indexer minimum seeders 1.
 - Why bad copies get through: every rule reads the release TITLE (a fake or upscale named "1080p WEB h264" passes); HD/HDRip/HDTV-1080p are allowed; multi-audio with English scores -500 and passes; YTS has priority 1 so small encodes win; 720p is taken after the 2 h delay when no 1080p exists; upgrades are off.
 - set-quality-rules.ps1 is STALE (would turn upgrades on and availability "announced"): never re-run it blindly.

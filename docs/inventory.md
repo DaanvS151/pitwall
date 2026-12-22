@@ -61,6 +61,56 @@ Key: `~/.ssh/pitwall_ed25519` on DAAN_CANVAS. Revoke per Windows host by deletin
 - **Plex GPU transcoding off** since 2026-12-18 (CPU-only test after GPU driver crashes; review early Jan 2027).
 - Latest `check-stack` (2026-12-19 morning): 35 OK, 2 failed (the 24-hour crash and GPU-error history from the 18 Dec crash).
 
+### Season pack limit (prepared 2026-12-22, not applied: this machine was down)
+
+Sonarr is set to limit size per minute only, so on 2026-12-19 it took an 81.2 GB pack of a 25-episode anime season.
+`deploy/mediaserver/season_pack_limit.py` adds a ceiling for the pack as a whole: a custom format, "Season pack too big",
+in every quality profile in use. Sonarr then refuses bigger season packs and batches of episodes. Single episodes, files
+on disk and downloads already in the queue stay as they are.
+
+**One decision for the owner: the ceiling.** It is 40 GB unless you give another. What gets through, per episode:
+
+| Ceiling | 25 x 24 min | 10 x 60 min | 22 x 45 min |
+| --- | --- | --- | --- |
+| **40 GB** | up to 1.6 GB | up to 4.0 GB | up to 1.8 GB |
+| 60 GB | up to 2.4 GB | up to 6.0 GB | up to 2.7 GB |
+| *Ordinary 1080p web copy (5-10 Mbit/s)* | *0.8-1.7 GB* | *2.1-4.2 GB* | *1.6-3.1 GB* |
+
+- The 81.2 GB pack was 3.2 GB an episode: refused at 40 and at 60.
+- 40 suits seasons of about ten hours. Longer ones (22 x 45 min, or 41 x 24) then only get through in smaller copies;
+  60 lets most of those through at full size.
+- Without the big pack, Sonarr takes a smaller one, else single episodes, else a 720p copy, and keeps that (upgrades are
+  off). If there is nothing else, the season stays missing. You can still pick a big pack by hand.
+- Still possible: single episodes that add up to as much, and a pack listed without its size. `--caps` makes the episodes
+  smaller too, by lowering the limit per minute (1080p, 150 MB on record: Blu-ray 80, TV 100, web 110). 25 x 24 min is
+  then 47 to 65 GB at most, instead of 88. It counts for everything Sonarr takes, so it is off unless you add it.
+
+On the laptop, in the repo folder:
+
+```powershell
+scp deploy/mediaserver/season_pack_limit.py mediaserver:pitwall-backup/
+ssh mediaserver
+```
+
+Then, on MEDIASERVER, look first. This changes nothing, it only shows what is there and what would change:
+
+```powershell
+cd C:\Users\MEDIASERVER\pitwall-backup
+$py = "C:\Users\MEDIASERVER\shakedown\app\.venv\Scripts\python.exe"
+& $py season_pack_limit.py
+```
+
+- **Do it:** `& $py season_pack_limit.py --apply`, or for another number
+  `& $py season_pack_limit.py --apply --ceiling 60`.
+- **It worked** if the last line starts with "Checked: Sonarr has it all". In Sonarr, a season's interactive search then
+  marks the big packs with "Season pack too big".
+- **Undo:** `& $py season_pack_limit.py --undo` puts everything back, also what `--caps` changed. By hand: Sonarr >
+  Settings > Custom Formats, delete "Season pack too big"; the limits per minute are under Settings > Quality.
+- Do it again to change the number, or when a series starts using another quality profile: only the profiles listed under
+  "Profiles in use" have the rule. Check once which one new anime gets: Seerr > Settings > Services > Sonarr, "Anime
+  Quality Profile" (empty means the same as other series).
+- It refuses any Sonarr but 4.0.
+
 ## WORKSTATION (inference, not always on)
 
 - Windows 11 Pro, Ryzen 7 5700G, 32 GB, **RX 6800 XT 16 GB**, 1 TB SSD (376 GB free). LAN 10.0.0.102 (Intel I211), WoL magic packet enabled, Fast Startup off.

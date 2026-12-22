@@ -338,13 +338,20 @@ def _cf_specs(cf: dict, langs: dict[int, str] | None = None) -> str:
     """One line per kind of condition; plain language lists are merged ("any of: ...")."""
     any_lang, parts, required = [], [], []
     for s in cf.get("specifications") or []:
-        val = next((f.get("value") for f in s.get("fields") or [] if f.get("name") == "value"), None)
+        fields = {f.get("name"): f for f in s.get("fields") or []}
+        field = fields.get("value") or {}
+        val = field.get("value")
         kind = s.get("implementation", "").replace("Specification", "")
         if isinstance(val, (int, float)) and kind == "Language":
             val = (langs or {}).get(int(val)) or {-2: "Original", -1: "Any"}.get(int(val)) or f"language #{val}"
             if not s.get("negate") and not s.get("required"):
                 any_lang.append(str(val))
                 continue
+        elif "min" in fields and "max" in fields:  # a range, not one value: Size (GB per release), Radarr's Year
+            unit = fields["max"].get("unit") or ""
+            val = f"{fields['min'].get('value')} to {fields['max'].get('value')} {unit}".strip()
+        else:  # the app sends the names of its choices along: release type 3 is "Season Pack"
+            val = next((o.get("name") for o in field.get("selectOptions") or [] if o.get("value") == val), val)
         text = f"{'NOT ' if s.get('negate') else ''}{kind} {str(val)[:200]}"
         (required if s.get("required") else parts).append(text)
     if any_lang:

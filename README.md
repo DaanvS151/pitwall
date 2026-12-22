@@ -51,7 +51,7 @@ Open: <https://pitwall.tailbd2723.ts.net> · Dashboard: <https://pitwall.tailbd2
 | Folder | What |
 | --- | --- |
 | `deploy/pitwall/` | The pitwall VM: Docker Compose (Open WebUI, Workspace, search and image routers), Workspace image (officekit, OCR, skills), health checks and agent, backup, Workspace firewall, branding build |
-| `deploy/mediaserver/` | MEDIASERVER's Pitwall tasks: backup pull, shutdown note, crash and GPU alerts |
+| `deploy/mediaserver/` | MEDIASERVER's Pitwall tasks: backup pull, shutdown note, crash and GPU alerts. Season pack limit for Sonarr |
 | `deploy/workstation/` | WORKSTATION: Strata launch and config, engine switch, benchmarks |
 | `infra/pitwall/` | `bootstrap.sh` (install, and `--check` for drift), security-update settings |
 | `infra/oracle/` | VM launch script, cloud-init, security lists, Oracle-side check |
