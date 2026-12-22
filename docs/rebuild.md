@@ -45,12 +45,13 @@ password manager); the newest backup; logins for Oracle Cloud and Tailscale.
    ```bash
    tar -czf - infra deploy/pitwall dashboard | ssh pitwall 'mkdir -p ~/pitwall && tar -xzf - -C ~/pitwall && sed -i "s/\r$//" ~/pitwall/infra/*/*.sh ~/pitwall/deploy/pitwall/*/*.sh'
    ssh pitwall 'sudo apt-get update -q && sudo apt-get install -y -q age'
-   scp "<newest>.tar.gz.age" pitwall:/tmp/
+   scp "/g/My Drive/Pitwall Backup/laptop/<newest>.tar.gz.age" pitwall:/tmp/
    cat .secrets/pitwall-backup-age.key | ssh pitwall \
      'sudo bash -c "rm -rf /root/restore && mkdir -m 700 /root/restore && age -d -i <(cat) /tmp/<newest>.tar.gz.age | tar --numeric-owner -xzf - -C /root/restore"'
    ```
    (one command at a time; the second installs `age`, which a new VM doesn't have; the private key goes through a pipe
-   and is never written to the VM's disk)
+   and is never written to the VM's disk. In Git Bash the drive `G:\` is `/g/`. Is Google Drive another letter there, or
+   is the laptop's copy in Documents? Then it is that letter, or `/c/Users/daanj/Documents/Pitwall Backup/`.)
 8. **Install + restore:** `ssh pitwall 'sudo bash ~/pitwall/infra/pitwall/bootstrap.sh --restore /root/restore'`.
    It installs packages, the backup account, stack files, secrets, the 40 GB Workspace volume, data, host services
    (backup; phone alerts; the daily health agent and its venv;

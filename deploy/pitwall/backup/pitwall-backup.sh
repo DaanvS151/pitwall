@@ -29,7 +29,8 @@ WS_EXCLUDES=(--exclude=.cache --exclude=__pycache__ --exclude=node_modules --exc
 
 mkdir -p "$STAGE/data/open-webui" "$STAGE/etc"
 
-# 1. SQLite databases via the online backup API: consistent while Open WebUI keeps running.
+# 1. SQLite databases via the online backup API: consistent while Open WebUI keeps running. A damaged chat database stops
+#    the backup: the older, good copies are worth more than a new broken one, and pitwall-health then says it is too old.
 python3 - "$SRC/data/open-webui" "$STAGE/data/open-webui" <<'PY'
 import pathlib, sqlite3, sys
 src, dst = map(pathlib.Path, sys.argv[1:])
@@ -39,9 +40,17 @@ for db in [src / "webui.db", *sorted((src / "vector_db").rglob("*.sqlite3"))]:
     out = dst / db.relative_to(src)
     out.parent.mkdir(parents=True, exist_ok=True)
     s, d = sqlite3.connect(db), sqlite3.connect(out)
-    s.backup(d)
-    d.execute("PRAGMA integrity_check").fetchone()
+    try:
+        s.backup(d)
+        said = " ".join(d.execute("PRAGMA integrity_check").fetchone()[0].split())[:200]
+    except sqlite3.DatabaseError as e:
+        said = str(e)
     d.close(); s.close()
+    if said == "ok":
+        continue
+    if db.name == "webui.db":
+        sys.exit(f"backup FAILED: the chat database is damaged: {said}")
+    print(f"note: {db.relative_to(src)} is damaged: {said}")       # a search index: it can be made again from the files
 PY
 
 # 2. Everything else of Open WebUI (uploads, vector index files), minus caches and the live SQLite files copied above;

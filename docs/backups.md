@@ -35,6 +35,10 @@ MEDIASERVER, which fetched them, is down. The laptop can now fetch them as well,
 - Alerts: MEDIASERVER's pull script calls the media stack's `notify.ps1` (ntfy) on failure or when the newest backup is older than 30 h. Log: `C:\Users\MEDIASERVER\pitwall-backup\pull.log`; pitwall side: `journalctl -u pitwall-backup`.
   That alarm runs on MEDIASERVER itself, so it stayed silent when the machine went down. Therefore `pitwall-health` on
   the server looks as well (built 2026-12-22): no copy by either route for three days, and your phone hears about it.
+  This works once the phone alerts are installed (`docs/alerts.md`); until then only the log on the laptop tells you.
+- A damaged chat database stops the backup, so that it can't push out the older, good copies (since 2026-12-22; before
+  that the check ran, but nobody read its answer). `journalctl -u pitwall-backup` then says `the chat database is
+  damaged`, and the phone hears after 30 hours that there is no new backup.
 - Restore tests: 2026-12-17 (database); **2026-12-18 full archive**: decrypted into a temp folder on pitwall (key piped,
   never stored), all 1,190 Workspace files restored, 65 documents/brand files byte-identical, owners kept,
   `PRAGMA integrity_check` = ok, secrets and config present.
@@ -81,7 +85,7 @@ To undo it: `python -I deploy/laptop/pull_backup.py --unschedule`. The copies st
   often you only have to switch on Tailscale or Google Drive.
 - **On the server:** what the laptop fetched last, and when. It leaves this note only when size and SHA-256 are right.
   ```bash
-  ssh pitwall "date -r /var/lib/pitwall-health/backup-copied.json; cat /var/lib/pitwall-health/backup-copied.json"
+  ssh pitwall "sudo date -r /var/lib/pitwall-health/backup-copied.json; sudo cat /var/lib/pitwall-health/backup-copied.json"
   ```
 
 The note and the log say that the laptop has the file, not that Google has finished uploading it: the phone shows that.
@@ -106,9 +110,13 @@ The note and the log say that the laptop has the file, not that Google has finis
 ## Restore
 
 - Whole VM lost: `docs/rebuild.md` (`bootstrap.sh --restore` puts back data and secrets).
-- One file or folder on a working pitwall (e.g. a deleted Workspace document):
+- One file or folder on a working pitwall (e.g. a deleted Workspace document). In Git Bash, in the repo's folder, one
+  command at a time. `ssh pitwall 'sudo ls -t /srv/pitwall-backups'` lists the backups, newest first.
   ```bash
-  cat .secrets/pitwall-backup-age.key | ssh pitwall 'sudo bash -c "mkdir -m 700 /root/r && \
+  cat .secrets/pitwall-backup-age.key | ssh pitwall 'sudo bash -c "rm -rf /root/r && mkdir -m 700 /root/r && \
     age -d -i <(cat) /srv/pitwall-backups/<newest>.tar.gz.age | tar --numeric-owner -xzf - -C /root/r data/open-terminal/<home>/Documents/<folder>"'
-  ssh pitwall 'sudo cp -a /root/r/data/open-terminal/<home>/Documents/<folder> /srv/pitwall/data/open-terminal/<home>/Documents/ && sudo rm -rf /root/r'
+  ssh pitwall 'sudo cp -a --update=none /root/r/data/open-terminal/<home>/Documents/<folder> /srv/pitwall/data/open-terminal/<home>/Documents/'
+  ssh pitwall 'sudo rm -rf /root/r'
   ```
+  Files that still exist are left alone. To get the old version of one of those, copy it from `/root/r` under another
+  name before the last command.
