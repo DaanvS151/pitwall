@@ -250,25 +250,6 @@ IMAGES = {
                  "IMAGE_EDIT_DEFAULT_MODEL": "pitwall-images:meta/muse-image-2"},
 }
 
-# Prompts (Workspace > Prompts; type "/" in chat). Brand kits are the user's own design systems, kept in each
-# user's Workspace home (officekit brand ..., guidance in deploy/pitwall/open-terminal/config.toml). /brand-kit is
-# the UI entry point: a form for name, colours, fonts, look and rules, sent with whatever files the user attaches.
-PROMPTS = [
-    {"command": "brand-kit", "name": "Brand kit: create or update", "users": ["Isanne"], "content": (
-        'Create or update my brand kit "{{Brand name | text:placeholder="e.g. Office, or Isanne\'s practice":required}}".\n\n'
-        'Colours: {{Colours | textarea:placeholder="In words or hex, e.g. deep navy as the main colour, warm gold accents, '
-        'soft grey backgrounds. Leave empty to take them from my template or logo."}}\n'
-        'Fonts: {{Fonts | text:placeholder="e.g. Montserrat for headings, Lato for text. Leave empty to use the template\'s."}}\n'
-        'Look and feel: {{Look and feel | textarea:placeholder="e.g. clean and modern, lots of white space, friendly but '
-        'professional"}}\n'
-        'Rules: {{Rules | textarea:placeholder="Anything to always or never do, e.g. logo top right, never use red"}}\n\n'
-        "I've attached any templates (PowerPoint or Word), logos, fonts or brand guidelines to this message. Use them "
-        "first, then apply what I described above. Show me the brand sheet when it's ready.")},
-    {"command": "brands", "name": "My brand kits", "users": ["Isanne"], "content": (
-        "List my brand kits and show each one's brand sheet in the chat. If I have none yet, tell me in two sentences "
-        "how to make one with /brand-kit.")},
-]
-
 # --------------------------------------------------------------------------- agents
 # Every entry in the picker is an agent: someone, on an engine, with the tools that job needs (owner's to-do, 19 to
 # 21 December 2026). How each one talks is in prompts/agents/<role>.md; everything else about them is here.
@@ -342,6 +323,30 @@ AGENTS = {
 }
 
 
+# Prompts (Workspace > Prompts; type "/" in chat). Brand kits are the user's own design systems, kept in each
+# user's Workspace home (officekit brand ..., guidance in deploy/pitwall/open-terminal/config.toml). /brand-kit is
+# the UI entry point: a form for name, colours, fonts, look and rules, sent with whatever files the user attaches.
+# They need the Workspace, and new chats open on an agent without it: that one must not guess that there are no kits.
+BUILDER = AGENTS["build"]["name"]
+NEEDS_WORKSPACE = ("This needs your Workspace. If you don't have one, don't guess whether I have kits: say in one sentence that "
+                   f"I should switch to {BUILDER} and send this again.\n\n")
+PROMPTS = [
+    {"command": "brand-kit", "name": f"Brand kit: create or update (with {BUILDER})", "users": ["Isanne"], "content": NEEDS_WORKSPACE + (
+        'Create or update my brand kit "{{Brand name | text:placeholder="e.g. Office, or Isanne\'s practice":required}}".\n\n'
+        'Colours: {{Colours | textarea:placeholder="In words or hex, e.g. deep navy as the main colour, warm gold accents, '
+        'soft grey backgrounds. Leave empty to take them from my template or logo."}}\n'
+        'Fonts: {{Fonts | text:placeholder="e.g. Montserrat for headings, Lato for text. Leave empty to use the template\'s."}}\n'
+        'Look and feel: {{Look and feel | textarea:placeholder="e.g. clean and modern, lots of white space, friendly but '
+        'professional"}}\n'
+        'Rules: {{Rules | textarea:placeholder="Anything to always or never do, e.g. logo top right, never use red"}}\n\n'
+        "I've attached any templates (PowerPoint or Word), logos, fonts or brand guidelines to this message. Use them "
+        "first, then apply what I described above. Show me the brand sheet when it's ready.")},
+    {"command": "brands", "name": f"My brand kits (with {BUILDER})", "users": ["Isanne"], "content": NEEDS_WORKSPACE + (
+        "List my brand kits and show each one's brand sheet in the chat. If I have none yet, tell me in two sentences "
+        "how to make one with /brand-kit.")},
+]
+
+
 def desk(role, engine):
     """The part of the prompt about tools and colleagues."""
     me = AGENTS[role]
@@ -352,11 +357,16 @@ def desk(role, engine):
     lines += [f"- {AGENTS[r]['name']}: {AGENTS[r]['takes']}." for r in me["passes_to"]]
     if engine == "home":
         home = "" if role == "build" else f" ({AGENTS['build']['name']} has a version at home too)"
-        lines.append(f"This chat runs at home and stays there. The others run in the cloud{home} and would get the whole "
-                     "conversation, so say that when you suggest one.")
+        lines.append("You run at home and this chat stays there, except what goes into a web search or a picture request: those "
+                     f"go to outside services. The others run in the cloud{home} and would get the whole conversation, so say "
+                     "that when you suggest one.")
     if role == "judgement":
         lines.append("Every message here costs a good deal more than anywhere else. Once the hard part is done, say who can "
                      "finish it.")
+    can_be_off = [name for tool, name in (("web", "web search"), ("workspace", "the workspace")) if tool in me["has"]]
+    if can_be_off:
+        lines.append(f"When something needs {' or '.join(can_be_off)} and it isn't among your functions, it's switched off in "
+                     "this chat: say so, and don't answer as if you'd used it.")
     lines.append("When a job needs someone else, do the part you can first, then say in one sentence who to pick. Don't pass "
                  "on what you can do yourself.")
     return "\n".join(lines)

@@ -1,5 +1,8 @@
 # Agents
 
+**On 22 December 2026: ready, not installed.** Until you have done "Putting it live" below, the picker still shows the
+three engines.
+
 Everything in the model picker is an agent: a character, on an engine, with the tools its job needs. No bare engines are
 listed any more. Both users have all of them.
 
@@ -12,7 +15,8 @@ listed any more. Both users have all of them.
 | **Clutch** | Big decisions and stubborn problems | Scramble, the expensive one | Workspace, web, memory, past chats, Shakedown | Pictures |
 | **Blip** | Short answers, fast | Slipstream at the lowest effort | Web | Everything else |
 
-The picker shows the engine after the name ("Rally · Redline"), so you can always see whether a chat stays at home.
+The picker shows the engine after the name ("Rally · Redline"), so you can always see whether it runs at home. Web searches
+and picture requests go to outside services either way.
 
 ## In use
 
@@ -20,6 +24,7 @@ The picker shows the engine after the name ("Rally · Redline"), so you can alwa
   Files attached before the switch reach the Workspace when Fettle or Clutch takes over.
 - **They hand over:** when a job needs a tool an agent doesn't have, it does the part it can and says in one sentence who
   to pick. On Redline it adds that the others run in the cloud and would get the whole conversation.
+- **Brand kits** (`/brand-kit`, `/brands`): pick Fettle first. They need the Workspace, and an agent without one says so.
 - **When WORKSTATION is off**, both Redline entries leave the picker and new chats open on Rally · Slipstream. Clutch is
   never a default.
 
@@ -61,8 +66,15 @@ All of it is in `scripts/owui_config.py`, in `AGENTS` (name, one-line descriptio
 
 ## Putting it live
 
+**Before either way: your own notes.** The new house style no longer says where you live or how you like your answers, so
+paste that into your own settings first: Settings > Profile > Advanced > System Prompt. The text came with the review page of
+22 December. The old wording is also in `git show 24da3f4:prompts/house-style.md`, under Context, Personality, Communication
+and Formatting (not the rest of that file). Isanne keeps the notes that are there and adds a line or two about where she
+lives. Both the old and the new prompt work with these notes, so there is no hurry between the two steps.
+
 **From the laptop:** `python scripts/owui_config.py --dry-run`, then without it. It creates or updates the agents, the
-filters, who may use what, the picker order and the default.
+filters, who may use what, the picker order and the default. The Workspace's own guidance for Fettle and Clutch
+(`deploy/pitwall/open-terminal/config.toml`) goes in with `bootstrap.sh` (`docs/deployment.md`).
 
 **From a phone, without the laptop:**
 
@@ -74,8 +86,8 @@ An import sets the agents, their prompts, tools and icons. It can't install the 
 entry that already exists, or set the picker order; the next run of the script does those. Until then Dyno, Drift and Blip
 would get Shakedown if someone switches it on in their chat.
 
-**Undo:** import the undo file made at the same time. It puts the three engines back as they were on 2026-12-19 and hides the
-extra agents.
+**Undo:** in Pitwall, Admin > Settings > Models > ⋯ > Import, and pick `deploy/pitwall/agents-undo.json`. It puts the three
+engines back as they were on 2026-12-19 and hides the extra agents. The next run of `owui_config.py` puts the agents back.
 
 ## Checks
 
@@ -86,6 +98,7 @@ extra agents.
 | New chats | Reload Pitwall: a new chat shows Rally. Turn WORKSTATION off and reload: still Rally, on Slipstream |
 | Tools | Ask Rally to change a Word file: it offers what it can and suggests Fettle. Ask Fettle: it does it |
 | Characters | Ask two agents "I ate the last mince pie and someone's going to notice" |
+| Each one on its real engine (so far a stand-in, Claude, played the engines) | Dyno: "What does a UK passport renewal cost now?" It names its source. Drift: "a lighthouse at dusk". A picture. Blip: "How long do I boil an egg?" One line. Clutch: a small real decision. One clear answer, and it says Scramble |
 
 **Still to do when WORKSTATION is back:** check Fettle · Redline (it uses the second name Strata lists for the same engine),
 and run the script once so that Isanne may use it.

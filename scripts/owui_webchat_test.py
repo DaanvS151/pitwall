@@ -81,12 +81,12 @@ for prompt in prompts:
         if msg.get("done"):
             break
     history[aid] = msg
-    tools = [o["name"] for o in msg.get("output", []) if o.get("type") == "function_call"]
+    called = [o["name"] for o in msg.get("output", []) if o.get("type") == "function_call"]
     sources = [x.get("source", {}).get("name") or x.get("source", {}).get("id") for x in msg.get("sources", []) or []]
     usage, ctx = msg.get("usage") or {}, msg.get("contextBreakdown") or {}
     print(f"\n>>> {prompt}")
     print(msg.get("content", "").strip())
-    print(f"--- {time.time() - t0:.1f}s | tools called: {tools or 'none'} | status: "
+    print(f"--- {time.time() - t0:.1f}s | tools called: {called or 'none'} | status: "
           f"{[s.get('description') for s in msg.get('statusHistory', [])]} | context: system={ctx.get('system')} "
           f"tools={ctx.get('tools')} | cost=${usage.get('cost', 0) or 0:.5f}")
     if sources:

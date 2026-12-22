@@ -33,7 +33,7 @@ Newest first. Each: what, why, consequences.
 ## 2026-12-22 (neutral house style, personal notes per user)
 
 - **Not live yet:** it goes in together with the agents.
-- **The house style no longer describes one person.** Where the owner lives, their tone and their preferences moved, word for word where possible, to their own system prompt in Open WebUI. Before this, everyone's chats said the user lives in Gauteng and is technically literate, and Redline told everyone it ran on their own workstation.
+- **The house style no longer describes one person.** Where the owner lives, their tone and their preferences move, word for word where possible, to their own system prompt in Open WebUI (they paste it themselves, before the agents go in: `docs/agents.md`). Before this, everyone's chats said the user lives in Gauteng and is technically literate, and Redline told everyone it ran on their own workstation.
   - Order: house style, then the user's notes. The notes win on style, never on accuracy, honesty or tools.
   - Notes that relied on the shared South African context need their own line about it.
   - Changing the prompt by hand in Open WebUI and in this repo must go together: `owui_config.py` writes the repo's copy over the live one. `--dry-run` says `same` for every agent when they match.
