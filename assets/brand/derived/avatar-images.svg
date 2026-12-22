@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<!-- Image agent: three livery stripes in the brand colours. -->
+<rect x="12" y="12" width="488" height="488" rx="104" fill="#F0DFC2"/>
+<rect x="25" y="25" width="462" height="462" rx="91" fill="#202020"/>
+<g stroke-width="38" stroke-linecap="round" fill="none">
+<path d="M132 336 C196 336 206 124 330 124" stroke="#F0DFC2"/>
+<path d="M190 344 C254 344 262 178 368 178" stroke="#76CF86"/>
+<path d="M252 348 C312 348 312 232 384 232" stroke="#F2922A"/>
+</g>
+<path d="M120 392 H392 L384 410 H112 Z" fill="#76CF86"/>
+</svg>

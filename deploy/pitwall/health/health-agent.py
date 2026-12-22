@@ -13,8 +13,11 @@ The chain, as agreed with the owner (2026-12-19):
     movie or episode, restart one app (once per app per 24 h, one per run; Shakedown itself refuses Plex while someone
     watches). At most 3 per run, each checked afterwards. The agent approves Shakedown's dialog only when its plan
     says exactly that; anything else (delete, unmonitor, new requests, relay, ...) is the owner's.
- 5. Alerts only when needed: ntfy, linking a report chat in Pitwall; silent when all is well; a short summary on
-    Mondays. The instant alerts for hard failures (mediaserver-watch, crash and GPU alerts, check-stack) stay separate.
+ 5. One message, only when needed, linking a report chat in Pitwall; silent when all is well; a short summary on
+    Mondays. It goes to the phone through pitwall-health, which adds its morning summary to it. What pitwall-health
+    alerts on itself (its own checks, MEDIASERVER down) is left out here, so nothing is said twice.
+ MEDIASERVER off or broken is no reason to stop: then only pitwall is checked (2026-12-22; before, every morning ended in
+ "couldn't finish").
 
     pitwall-health-agent                  the daily run
     pitwall-health-agent --dry-run        evidence + triage, printed; no fixes, alert, chat or state change
@@ -61,6 +64,8 @@ TOPIC_FILE = "/etc/pitwall/alerts-topic"
 NTFY = "https://ntfy.sh/"
 RULES_FILE = "/usr/local/lib/pitwall-health/health-agent-rules.md"
 STATE_DIR = "/var/lib/pitwall-health/agent"
+INBOX = "/var/lib/pitwall-health/inbox"             # pitwall-health sends what is dropped here, within a minute
+VIEW_FILE = "/run/pitwall-health/view.json"         # what pitwall-health knows and has told the owner
 KEEP_DAYS = 60
 MAX_FIXES = 3
 RESTART_COOLDOWN_S = 24 * 3600
@@ -142,13 +147,25 @@ def strata_key() -> str:
     raise RuntimeError("UNSLOTH_API_KEY not in " + ENV_FILE)
 
 
-def notify(title: str, message: str, priority: int, click: str | None = None, tags: list[str] | None = None) -> None:
+def alerts_view() -> dict:
+    """What pitwall-health knows. Empty when it hasn't run for ten minutes: then it can't be relied on."""
+    try:
+        with open(VIEW_FILE, encoding="utf-8") as f:
+            v = json.load(f)
+        return v if time.time() - v["at"] < 600 else {}
+    except (OSError, ValueError, KeyError, TypeError):
+        return {}
+
+
+def notify(title: str, message: str, priority: int, click: str | None = None) -> None:
+    """Through pitwall-health, the one sender of phone messages; straight to the phone if that isn't running."""
+    body = {"title": title, "message": message[:3000], "priority": priority, **({"click": click} if click else {})}
+    if alerts_view():
+        save_json(os.path.join(INBOX, f"{int(time.time())}-{uuid.uuid4().hex[:6]}.json"), {"from": "health check", **body})
+        return
     with open(TOPIC_FILE, encoding="utf-8") as f:
-        topic = f.read().strip()
-    body = {"topic": topic, "title": title, "message": message[:3500], "priority": priority,
-            "tags": tags or ["stethoscope"]}
-    if click:
-        body["click"] = click
+        body["topic"] = f.read().strip()
+    body["message"] += "\n(Pitwall's alert job isn't running: check pitwall-health.timer.)"
     req = urllib.request.Request(NTFY, data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
     urllib.request.urlopen(req, timeout=20).read()
 
@@ -195,12 +212,15 @@ def redline() -> Engine | str:
         return f"WORKSTATION is asleep or Strata isn't answering ({type(e).__name__})"
     if (h or {}).get("status") != "ok":
         return f"Strata isn't ready ({h})"
-    auth = {"Authorization": f"Bearer {strata_key()}"}
-    st = http_json(STRATA + "/status", headers=auth, timeout=5)
-    if st.get("busy") or st.get("queued"):
-        return "Redline is busy with a chat"
-    models = http_json(STRATA + "/v1/models", headers=auth, timeout=10)
-    return Engine("Redline", "strata", models["data"][0]["id"])
+    try:
+        auth = {"Authorization": f"Bearer {strata_key()}"}
+        st = http_json(STRATA + "/status", headers=auth, timeout=5)
+        if st.get("busy") or st.get("queued"):
+            return "Redline is busy with a chat"
+        models = http_json(STRATA + "/v1/models", headers=auth, timeout=10)
+        return Engine("Redline", "strata", models["data"][0]["id"])
+    except Exception as e:  # noqa: BLE001 - Strata half up
+        return f"Strata answers, but not properly ({type(e).__name__})"
 
 
 def complete(engine: Engine, messages: list[dict], effort: str = "medium") -> tuple[str, dict]:
@@ -258,10 +278,24 @@ async def shakedown_evidence(token: str) -> list[tuple[str, str]]:
     return out
 
 
+def told_evidence(view: dict) -> str:
+    """What the owner has already heard, so the model doesn't bring it up again."""
+    rows = [f"{dt.datetime.fromtimestamp(m['at']):%a %H:%M} {m['title']}" for m in view.get("recent") or []]
+    rows += [f"still open: {i['title']}" for a in (view.get("areas") or {}).values() for i in a["incidents"] if i["told"]]
+    return "\n".join(rows)
+
+
 def pitwall_evidence() -> str:
+    """pitwall-health sends its own alert for a failing check, so those lines stay out: two messages about one thing was
+    the complaint (owner, 2026-12-20)."""
     lines = []
     rc, txt = run(["/usr/local/sbin/pitwall-health", "--status"], 120)
-    lines.append(txt.strip() or f"pitwall-health --status failed (exit {rc})")
+    status = [l for l in txt.splitlines() if l.strip()]
+    lines += [l for l in status if not l.startswith("BAD")] or [f"pitwall-health --status failed (exit {rc})"]
+    failing = sum(l.startswith("BAD") for l in status)
+    if failing:
+        lines.append(f"({failing} failing check{'s' * (failing > 1)} left out: pitwall-health sends the alert for "
+                     f"{'those' if failing > 1 else 'that'} itself)")
     _, boot = run(["uptime", "-s"])
     _, up = run(["uptime", "-p"])
     lines.append(f"pitwall up since {boot.strip()} ({up.strip()})")
@@ -279,7 +313,7 @@ def pitwall_evidence() -> str:
     rc, ts = run(["tailscale", "status", "--json"])
     try:   # names and online state only: no account names or e-mail addresses leave pitwall
         for p in (json.loads(ts).get("Peer") or {}).values():
-            if p.get("HostName", "").lower() in ("mediaserver", "workstation", "plex-relay"):
+            if p.get("HostName", "").lower() in ("workstation", "plex-relay"):   # mediaserver has its own alert
                 seen = "" if p.get("Online") else f", last seen {p.get('LastSeen', '?')[:16]}"
                 lines.append(f"tailscale: {p['HostName'].lower()} {'online' if p.get('Online') else 'offline'}{seen}")
     except (ValueError, AttributeError):
@@ -480,7 +514,7 @@ def report_chat(title: str, markdown: str, model: str) -> str | None:
         return None
 
 
-def weekly_summary() -> None:
+def weekly_line() -> str:
     recs = []
     for path in sorted(glob.glob(os.path.join(STATE_DIR, "runs", "*.json")))[-7:]:
         try:
@@ -489,15 +523,14 @@ def weekly_summary() -> None:
         except (OSError, ValueError):
             pass
     if not recs:
-        return
+        return ""
     alerts = [dt.datetime.fromisoformat(r["time"]).strftime("%a") for r in recs if r.get("alerted")]
     fixes = [describe(x) for r in recs for x in r.get("fixes", []) if x.get("outcome") == "done"]
     engines = Counter(r.get("engine", "?") for r in recs)
-    msg = (f"{len(recs)} daily checks; " + (f"alerts on {', '.join(alerts)}" if alerts else "no alerts") + "; "
-           + (f"{len(fixes)} automatic fix(es): {'; '.join(fixes[:5])}" if fixes else "no automatic fixes")
-           + ". Engine: " + ", ".join(f"{k} {v}x" for k, v in engines.items()) + ".")
-    notify("Pitwall weekly: all good" if not alerts else "Pitwall weekly summary", msg, 2,
-           tags=["white_check_mark"] if not alerts else ["clipboard"])
+    return (f"This week: {len(recs)} daily check{'s' * (len(recs) != 1)}, "
+            + (f"something to say on {', '.join(alerts)}" if alerts else "nothing that needed you") + ", "
+            + (f"{len(fixes)} automatic fix{'es' * (len(fixes) != 1)} ({'; '.join(fixes[:5])})" if fixes else "no automatic fixes")
+            + ". Engine: " + ", ".join(f"{k} {v}x" for k, v in engines.items()) + ".")
 
 
 def prune_runs() -> None:
@@ -507,13 +540,20 @@ def prune_runs() -> None:
             os.remove(path)
 
 
-def fail(reason: str, evidence: list[tuple[str, str]], dry: bool) -> int:
-    """The check itself couldn't finish: say so (with any hard failures the evidence shows) and stop."""
-    hard = [l.strip() for _, t in evidence for l in t.splitlines() if re.match(r"\s*FAIL\b", l)][:5]
-    msg = reason + ("\nFailing checks: " + "; ".join(hard) if hard else "")
-    print("HEALTH CHECK COULDN'T FINISH: " + msg)
-    if not dry:
-        notify("Pitwall health check couldn't finish", msg, 3, tags=["warning"])
+def fail(reason: str, state: dict, started: dt.datetime, dry: bool) -> int:
+    """No engine gave a usable answer. Quietly said once, not every morning; what is really broken has its own alert."""
+    print("HEALTH CHECK COULDN'T FINISH: " + reason)
+    if dry:
+        return 1
+    first = not state.get("failing_since")
+    state.setdefault("failing_since", started.isoformat(timespec="seconds"))
+    save_json(os.path.join(STATE_DIR, "runs", f"{started:%Y-%m-%d}.json"),
+              {"time": started.isoformat(timespec="seconds"), "engine": "none", "engine_note": reason, "level": "unknown",
+               "fixes": [], "alerted": False})
+    save_json(os.path.join(STATE_DIR, "state.json"), state)
+    if first:
+        notify("The daily check couldn't finish", f"{reason} The alerts still work. You won't hear this again until it has "
+               "worked once.", 2)
     return 1
 
 
@@ -525,8 +565,9 @@ def main() -> int:
     ap.add_argument("--test-alert", action="store_true")
     a = ap.parse_args()
     if a.test_alert:
-        notify("Pitwall health agent: test", "Test notification from the daily health agent.", 3)
-        print("test notification sent")
+        notify("Pitwall daily check: test", "The daily check can reach your phone. Nothing is wrong.", 3)
+        print("test notification handed to pitwall-health: it arrives within a minute" if alerts_view()
+              else "pitwall-health isn't running, so this went straight to the phone")
         return 0
     started, t0 = dt.datetime.now(), time.monotonic()
     state = load_state()
@@ -545,12 +586,24 @@ def main() -> int:
             return 2
     engine_note = f"Engine: {engine.name}" + (" (chosen by hand)" if a.engine else f" (Redline: {why_not})" if why_not else "")
 
-    # 2 evidence
-    evidence = asyncio.run(shakedown_evidence(token))
+    # 2 evidence. MEDIASERVER is skipped when pitwall-health knows it is down, or that Shakedown is.
+    view = alerts_view()
+    home = (view.get("areas") or {}).get("mediaserver") or {}
+    down = [n for n in ("mediaserver", "shakedown") if n in (home.get("failing") or [])]
+    evidence, broken_shakedown = [], ""
+    if not down:
+        evidence = asyncio.run(shakedown_evidence(token))
+        if all("[tool error]" in t for _, t in evidence):       # it is up, but its tools don't work: nobody else says so
+            broken_shakedown = first_line(evidence[0][1])
+            evidence = []
+    if not evidence:
+        engine_note += "; only pitwall was checked, because " + (
+            "Shakedown's tools gave an error" if broken_shakedown else
+            f"{'MEDIASERVER' if 'mediaserver' in down else 'Shakedown'} isn't answering")
     evidence.append(("pitwall", pitwall_evidence()))
     corpus = norm("\n".join(t for _, t in evidence))
-    if all("[tool error]" in t for n, t in evidence if n != "pitwall"):
-        return fail("Shakedown didn't answer, so MEDIASERVER couldn't be checked.", evidence, a.dry_run)
+    if told_evidence(view):
+        evidence.append(("already told to the owner", told_evidence(view)))
 
     # 3 triage (Redline falls back to Slipstream; a reply without a usable verdict gets one more try)
     messages = messages_for(rules, evidence, started, engine_note)
@@ -572,10 +625,17 @@ def main() -> int:
                     messages = messages + [{"role": "assistant", "content": text},
                                            {"role": "user", "content": "Answer with the JSON object only."}]
             else:
-                return fail(f"No usable verdict from {engine.name} ({type(e).__name__}).", evidence, a.dry_run)
+                return fail(f"No usable answer from {engine.name} ({type(e).__name__}).", state, started, a.dry_run)
     else:
-        return fail(f"No usable verdict from {engine.name}.", evidence, a.dry_run)
+        return fail(f"No usable answer from {engine.name}.", state, started, a.dry_run)
     verdict = validate(verdict_raw, corpus)
+    state.pop("failing_since", None)
+    if broken_shakedown:
+        verdict["findings"].insert(0, {"severity": "attention", "title": "Shakedown's tools give an error", "evidence": broken_shakedown,
+                                       "detail": "It answers, but its tools failed for this check, so MEDIASERVER wasn't checked.",
+                                       "owner_action": "Ask something about the media server in a chat. If that fails too, restart Shakedown."})
+        for fx in verdict["fixes"]:
+            fx["finding"] += 1
 
     # 4 safe fixes
     results = []
@@ -597,19 +657,19 @@ def main() -> int:
         print(json.dumps(record, indent=1, ensure_ascii=False, default=str)[:12000])
         print("\n---- report ----\n" + markdown)
         return 0
+    weekly = weekly_line() if started.weekday() == 0 else ""
     if level != "ok" or a.force_report:
         title = f"Health check {started:%d %b}: {LEVEL[level].lower()}" + (" (test)" if a.force_report and level == "ok" else "")
         link = report_chat(title, markdown, OWUI_MODELS.get(engine.name, OWUI_MODELS["Slipstream"]))
         lines = [verdict["summary"]] + [f"- {f['title']}" for f in open_[:3]]
         lines += [f"Fixed: {f['fixed']}" for f in verdict["findings"] if f.get("fixed")][:2]
         lines += [f"Didn't work: {describe(r)} ({r['outcome']})" for r in failed][:2]
-        notify(f"Pitwall: {LEVEL[level].lower()}", "\n".join(l for l in lines if l), 4 if level == "broken" else 3,
-               click=link, tags=["rotating_light"] if level == "broken" else ["warning"])
+        notify(f"Pitwall: {LEVEL[level].lower()}", "\n".join(l for l in [*lines, weekly] if l), 4 if level == "broken" else 3, click=link)
         record.update(alerted=True, report=link)
+    elif weekly:
+        notify("Pitwall this week", weekly, 2)
     save_json(os.path.join(STATE_DIR, "runs", f"{started:%Y-%m-%d}.json"), record)
     save_json(os.path.join(STATE_DIR, "state.json"), state)
-    if started.weekday() == 0:
-        weekly_summary()
     prune_runs()
     print(f"{level}: {verdict['summary']} ({engine_note}; {len(verdict['findings'])} finding(s), {len(results)} fix(es), "
           f"alert {'sent' if record['alerted'] else 'not needed'})")

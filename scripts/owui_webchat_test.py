@@ -1,7 +1,9 @@
 """Chat with a Pitwall model the way the web UI does (saved chat -> built-in tools attached) and report the result.
 
-Usage: python -I scripts/owui_webchat_test.py <model_id> "<prompt>" ["<follow-up>" ...] [--effort X] [--search] [--keep]
---search turns on the web search feature (the web UI does this via the model's default features).
+Usage: python -I scripts/owui_webchat_test.py <model_id> "<prompt>" ["<follow-up>" ...] [--effort X] [--search] [--image]
+       [--machine ID] [--tools ID,ID] [--keep]
+--search / --image turn on web search / image generation (the web UI does this via the model's default features).
+--machine ID attaches a machine (the web UI sends the model's default machine, e.g. "workspace").
 Prints reply, tools called, status lines, tool/system context sizes and cost. Deletes the chat unless --keep.
 """
 import json
@@ -30,6 +32,11 @@ def call(method, path, body=None):
 args = [a for a in sys.argv[1:] if not a.startswith("--")]
 keep = "--keep" in sys.argv
 features = {"web_search": True} if "--search" in sys.argv else {}
+if "--image" in sys.argv:
+    features["image_generation"] = True
+machine = sys.argv[sys.argv.index("--machine") + 1] if "--machine" in sys.argv else None
+if machine:
+    args.remove(machine)
 effort = sys.argv[sys.argv.index("--effort") + 1] if "--effort" in sys.argv else None
 if effort:
     args.remove(effort)
@@ -60,6 +67,8 @@ for prompt in prompts:
         body["params"] = {"model_controls": {model: {"effort": effort}}}
     if tools:  # what the web UI sends for the chat's selected tools (a model's toolIds are preselected)
         body["tool_ids"] = tools
+    if machine:  # what the web UI sends for the chat's machine
+        body["machine_id"] = machine
     t0 = time.time()
     status, res = call("POST", "/api/chat/completions", body)
     if status != 200:
@@ -72,12 +81,12 @@ for prompt in prompts:
         if msg.get("done"):
             break
     history[aid] = msg
-    tools = [o["name"] for o in msg.get("output", []) if o.get("type") == "function_call"]
+    called = [o["name"] for o in msg.get("output", []) if o.get("type") == "function_call"]
     sources = [x.get("source", {}).get("name") or x.get("source", {}).get("id") for x in msg.get("sources", []) or []]
     usage, ctx = msg.get("usage") or {}, msg.get("contextBreakdown") or {}
     print(f"\n>>> {prompt}")
     print(msg.get("content", "").strip())
-    print(f"--- {time.time() - t0:.1f}s | tools called: {tools or 'none'} | status: "
+    print(f"--- {time.time() - t0:.1f}s | tools called: {called or 'none'} | status: "
           f"{[s.get('description') for s in msg.get('statusHistory', [])]} | context: system={ctx.get('system')} "
           f"tools={ctx.get('tools')} | cost=${usage.get('cost', 0) or 0:.5f}")
     if sources:

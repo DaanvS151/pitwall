@@ -4,8 +4,15 @@ What to do if the pitwall VM is lost (reclaimed, broken, deleted). Everything is
 backup; nothing else is needed. Expected time: about an hour, most of it waiting.
 
 **You need:** DAAN_CANVAS with this repo; the backup private key (`.secrets/pitwall-backup-age.key`, also in the
-password manager); the newest backup (Google Drive `My Drive\Pitwall Backup\`, pulled nightly by MEDIASERVER);
-logins for Oracle Cloud and Tailscale.
+password manager); the newest backup; logins for Oracle Cloud and Tailscale.
+
+**The newest backup** is the file with the latest date in its name, in one of these places:
+
+- Google Drive `My Drive\Pitwall Backup\laptop\`: fetched by the laptop, if you have set that up (`docs/backups.md`).
+  Without Google Drive on the laptop: `Documents\Pitwall Backup\` there. `Get-Content $HOME\pitwall-backup\folder.txt`
+  in PowerShell on the laptop says which folder it is.
+- Google Drive `My Drive\Pitwall Backup\`: fetched by MEDIASERVER. Nothing newer than 20 December 2026 until that
+  machine is back.
 
 | Layer | Defined in | Drift check |
 | --- | --- | --- |
@@ -34,19 +41,29 @@ logins for Oracle Cloud and Tailscale.
 6. **SSH host key changed:** on DAAN_CANVAS `ssh-keygen -R pitwall` (and the tailnet name); on MEDIASERVER remove the
    old `pitwall.tailbd2723.ts.net` line from `C:\Users\MEDIASERVER\.ssh\known_hosts`, then accept the new key once
    (`sftp -i C:\Users\MEDIASERVER\.ssh\pitwall-backup pitbackup@pitwall.tailbd2723.ts.net`, `bye`).
-7. **Repo + backup onto the VM:**
+7. **Repo + backup onto the VM** (in Git Bash, in the repo's folder):
    ```bash
-   tar -czf - infra deploy/pitwall dashboard | ssh pitwall 'mkdir -p ~/pitwall && tar -xzf - -C ~/pitwall && sed -i "s/\r$//" ~/pitwall/infra/*/*.sh'
-   scp "<newest>.tar.gz.age" pitwall:/tmp/
+   tar -czf - infra deploy/pitwall dashboard | ssh pitwall 'mkdir -p ~/pitwall && tar -xzf - -C ~/pitwall && sed -i "s/\r$//" ~/pitwall/infra/*/*.sh ~/pitwall/deploy/pitwall/*/*.sh'
+   ssh pitwall 'sudo apt-get update -q && sudo apt-get install -y -q age'
+   scp "/g/My Drive/Pitwall Backup/laptop/<newest>.tar.gz.age" pitwall:/tmp/
    cat .secrets/pitwall-backup-age.key | ssh pitwall \
-     'sudo bash -c "mkdir -m 700 /root/restore && age -d -i <(cat) /tmp/<newest>.tar.gz.age | tar --numeric-owner -xzf - -C /root/restore"'
+     'sudo bash -c "rm -rf /root/restore && mkdir -m 700 /root/restore && age -d -i <(cat) /tmp/<newest>.tar.gz.age | tar --numeric-owner -xzf - -C /root/restore"'
    ```
-   (the private key goes through a pipe and is never written to the VM's disk)
+   (one command at a time; the second installs `age`, which a new VM doesn't have; the private key goes through a pipe
+   and is never written to the VM's disk. In Git Bash the drive `G:\` is `/g/`. Is Google Drive another letter there, or
+   is the laptop's copy in Documents? Then it is that letter, or `/c/Users/daanj/Documents/Pitwall Backup/`.)
 8. **Install + restore:** `ssh pitwall 'sudo bash ~/pitwall/infra/pitwall/bootstrap.sh --restore /root/restore'`.
    It installs packages, the backup account, stack files, secrets, the 40 GB Workspace volume, data, host services
-   (backup; health alerts incl. the OpenRouter budget alert; mediaserver-watch; the daily health agent and its venv;
-   Workspace firewall; dashboard; automatic security updates with the 02:00 UTC reboot window), Tailscale Serve (443 → Open WebUI, 8443 → dashboard), then
-   builds and starts the containers.
+   (backup; phone alerts; the daily health agent and its venv;
+   Workspace firewall; dashboard; automatic security updates with the 02:00 UTC reboot window), Tailscale Serve (443 → Open WebUI, 8443 → dashboard),
+   the laptop's drive if there was one (`docs/samba.md`; its password is in the backup), then builds and starts the containers.
+   - Cut off, or a build that failed: run the same command again. It puts the backup's data back once more, so do this
+     before anyone chats.
+   - `REFUSED`: this repo has an older Open WebUI than the backup, and an older one can't open the backup's database.
+     Nothing was changed. Get the newest repo and repeat the first command of step 7.
+   - `STOPPED`: a part of the backup couldn't be put back; the line above it says which. The chat was not started. Put
+     that right (if the backup wasn't unpacked completely: step 7 again) and run the same command again.
+   - `BUSY`: an earlier run is still working. Wait a few minutes and try again.
 9. **Check:**
    - `sudo bash ~/pitwall/infra/pitwall/bootstrap.sh --check` → `NO DRIFT`
    - `sudo pitwall-health --status` → all ok; `sudo pitwall-health --test` → a phone notification

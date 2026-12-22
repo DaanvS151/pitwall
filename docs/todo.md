@@ -1,5 +1,49 @@
 # Pitwall — open tasks
 
+## Built on 2026-12-22, not installed yet
+
+Tested on copies only; nothing of it is on the real machines. In this order. Each page has a check and a way back.
+
+From anywhere:
+
+- [ ] GitHub: `pitwall` and `shelf` were made public on 21 December so that Claude's cloud sessions could read them. First link Claude's GitHub app, then set both back to private: open the repo on github.com, Settings > General > Danger Zone > Change visibility
+- [ ] Put the branch `overnight-2026-12-22` on GitHub (a cloud session can push once the app is linked), and merge it into `main` there, with "Create a merge commit"
+
+With the laptop on:
+
+- [ ] Get it onto the laptop: "The laptop's repo" below. **Don't run `bootstrap.sh` from an older copy**
+- [ ] Backups to the laptop: `docs/backups.md`, "Set up the laptop". First, because nothing has left pitwall since 20 December
+- [ ] Phone alerts: `docs/alerts.md`, including "Three things only you can do"
+- [ ] Your own notes, then the agents: `docs/agents.md`, "Putting it live". Then "Checks" there: one real task for each of the six. So far a stand-in played the engines
+- [ ] The Workspace as a drive: `docs/samba.md`
+- [ ] First real run of `bootstrap.sh`: `docs/deployment.md`, "Redeploy / update". So far only `--check` ran on pitwall, and files were installed by hand
+
+When MEDIASERVER is back:
+
+- [ ] Season pack limit: `docs/inventory.md`, "Season pack limit". Look at Seerr's "Anime Quality Profile" at the same time
+- [ ] Its alerts to Pitwall instead of the phone, and the shutdown note: `docs/alerts.md`
+- [ ] Try the alerts for real. Shut MEDIASERVER down from Windows for 20 minutes: no message (the shutdown note was never tried on Windows). Then, sitting at it, disconnect Tailscale for 20 minutes and connect it again: one "MEDIASERVER is down", and one "MEDIASERVER is back" about 15 minutes after it returns. Not while someone is watching something
+
+When WORKSTATION is back:
+
+- [ ] Ask Fettle · Redline something. It uses the second name Strata lists for the same engine, which was never tried live. Then run `scripts/owui_config.py` once, so that Isanne may use it too
+
+### The laptop's repo
+
+The laptop has a commit of its own (`13ecf52`) that was never pushed. All of it is in the branch, so where the two differ,
+GitHub's side wins. In Git Bash, one line at a time:
+
+```bash
+cd ~/pitwall
+git status                                         # must say: On branch main, and nothing to commit. If not, stop here
+git pull --no-rebase --no-edit -X theirs origin main
+ls deploy/laptop/pull_backup.py                    # must exist. If not, the branch isn't in main yet
+git diff origin/main                               # must print nothing
+git push
+```
+
+The first contact with GitHub may open a sign-in page in the browser: that is because the repo is private.
+
 ## Phase 1 — foundation (done)
 
 - [x] Access to all hosts (SSH key, OCI CLI) — `docs/inventory.md`
@@ -37,7 +81,7 @@
 
 ## Phase 3 — abilities (in progress)
 
-- [-] Dropped: separate assistant models. The picker holds engines only (Redline, Slipstream, Scramble); abilities live inside every chat. Deep research: see deferred.md
+- [-] Dropped on 2026-12-17: separate assistant models (the picker held engines only). Replaced on 2026-12-22 by six agents, `docs/agents.md`. Deep research: see deferred.md
 - [x] Shakedown as a + menu toggle: new `instructions.md` deployed, toggle tested in a Slipstream chat (read question) (2026-12-18)
 - [x] Shakedown approval dialog through the toggle: works in the browser (owner, 2026-12-19: unmonitor + request approved)
 - [x] Documents and graphics in general chat: Open Terminal on pitwall, tested with Ember (CSV, SVG/PNG, Word, Excel, PowerPoint, PDF, follow-up edit, two at once) (2026-12-17)
@@ -99,10 +143,11 @@
 - [x] Scramble · Gemini 4 Neon: break-glass engine (both users, no fallback, compacts at 200K, effort default Medium), added to OpenRouter's "Pitwall approved models" guardrail; tested through Pitwall (plain + web search); dashboard gauges now read "Slipstream + Scramble"; OpenRouter card shows this week's spend per model and the total (2026-12-19)
 - [ ] Optional: head-to-head of Gemini 4 Neon vs Gemini Pro Latest on 3–5 real hard questions (under $1) before settling Scramble's model
 - [x] New chats: Redline when available, else Slipstream, never Scramble (both users; Isanne's personal Slipstream default removed) (2026-12-19)
-- [ ] Open WebUI 0.14.1 → 0.14.3 (both releases carry security fixes). Before upgrading: snapshot; plan for both users signing in again (browser sessions move to cookies); set the Workspace machine's new "Open WebUI Access" explicitly (0.14.2 turns it off where unset); check Tailscale Serve forwards the HTTPS scheme (new browser session binding); retest chats, tools, Shakedown, documents and the health agent
+- [x] Open WebUI upgraded 0.14.1 → 0.14.3 (2026-12-19): snapshot first, one clean migration, ~75 s down; full regression test passed (docs/decisions.md). Both users sign in again once (browser and phone)
+- [ ] After a quiet week: remove the rollback snapshot `/srv/pitwall/data/open-webui.pre-0.14.3-20261219` (1.3 GB) and the old `open-webui:v0.14.1` image
 - [x] Repo in git and on GitHub: private DaanvS151/pitwall, one-off push (no automatic sync, owner's choice) (2026-12-19)
 - [x] Alert at 95% of OpenRouter's budget (percentage of whatever limit is set; pitwall-health, every 5 min) (2026-12-19)
 - [ ] Watch the health agent's first week of daily runs; silence repeat noise in `health-agent-rules.md`
-- [ ] Tonight: confirm the nightly backup pull (MEDIASERVER → pitwall SFTP) ran under the new tailnet policy (tested by hand 2026-12-19)
+- [ ] When MEDIASERVER is back: confirm that its nightly backup pull runs under the new tailnet policy (tested by hand 2026-12-19)
 - [ ] Check pitwall came back from its first automatic restart (Sun 2026-12-20 02:00 UTC)
-- [ ] Optional: `bootstrap.sh` apply should rebuild the containers only when stack files changed (now any change does)
+- [x] `bootstrap.sh` restarts or rebuilds only what a changed file needs, refuses an older Open WebUI, installs the two Workspace build files it forgot (a rebuild would have failed) and `python3-venv`, and can retire old units and files; tested in `infra/pitwall/tests/` (2026-12-22)

@@ -50,10 +50,8 @@ on_ink "$ICON_DARK" 512 410 "$OUT/static/web-app-manifest-512x512.png"
 on_clear "$ICON_LIGHT" 500 300 "$OUT/static/splash.png"
 on_clear "$ICON_DARK" 500 300 "$OUT/static/splash-dark.png"
 
-# Model avatars and chat background
-png "$SRC/derived/avatar-redline.svg" 256 "$OUT/models/avatar-redline.png"
-png "$SRC/derived/avatar-slipstream.svg" 256 "$OUT/models/avatar-slipstream.png"
-png "$SRC/derived/avatar-scramble.svg" 256 "$OUT/models/avatar-scramble.png"
+# Avatars (engines and agents: the shape is the role, the colour is the engine) and chat background
+for svg in "$SRC"/derived/avatar-*.svg; do png "$svg" 256 "$OUT/models/$(basename "$svg" .svg).png"; done   # engines, agents
 rsvg-convert -w 2560 -h 1440 "$SRC/derived/chat-watermark.svg" -o "$OUT/chat-watermark.png"
 
 # Install manifest: the phone app is called plain "Pitwall"

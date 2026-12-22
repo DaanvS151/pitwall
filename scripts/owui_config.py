@@ -5,13 +5,17 @@ Secrets (never printed):
   .secrets/openrouter-api-key.txt  OpenRouter key (workspace "pitwall")
 The WORKSTATION engine key (Redline, Strata since 2026-12-18) is kept as already stored in Open WebUI.
 
-Usage: python -I scripts/owui_config.py            # apply
-       python -I scripts/owui_config.py --dry-run  # show what would change
+Usage: python -I scripts/owui_config.py                      # apply
+       python -I scripts/owui_config.py --dry-run            # show what would change
+       python -I scripts/owui_config.py --export agents.json # only the agents, as a file for Admin > Settings > Models >
+                                                             # Import (works on a phone; no keys or network needed).
+                                                             # --share <user id> also shares the new entries.
 Re-running is safe: connections are matched by URL, models by id.
 """
 import base64
 import json
 import pathlib
+import re
 import uuid
 import sys
 import urllib.error
@@ -21,6 +25,13 @@ import urllib.request
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 BASE = "https://pitwall.tailbd2723.ts.net"
 DRY = "--dry-run" in sys.argv
+
+
+def option(name):
+    return sys.argv[sys.argv.index(name) + 1] if name in sys.argv else None
+
+
+EXPORT, SHARE = option("--export"), option("--share")
 
 
 def secret(name):
@@ -62,6 +73,8 @@ FUNCTIONS = [
      "description": "Copies files attached in a chat into the Workspace so the model edits the real file."},
     {"id": "chat_status", "name": "Chat status", "file": "functions/chat_status.py",
      "description": "Tells the model whether image generation is on in this chat (one system line)."},
+    {"id": "agent_limits", "name": "Agent limits", "file": "functions/agent_limits.py",
+     "description": "Keeps connected tool servers (Shakedown) away from the agents that shouldn't act on anything."},
 ]
 
 # Model entries to delete if present (superseded).
@@ -81,12 +94,12 @@ def effort_control(levels, default, param, description):
 
 
 # --------------------------------------------------------------------------- behaviour
-# House style system prompt (prompts/house-style.md). <<RUNTIME>> is replaced per model with where it runs.
-_HOUSE_STYLE = (ROOT / "prompts" / "house-style.md").read_text(encoding="utf-8").strip()
-
-
-def house_style(runtime):
-    return _HOUSE_STYLE.replace("<<RUNTIME>>", runtime)
+# House style system prompt (prompts/house-style.md): the neutral part everyone gets. <<WHO>> and <<RUNTIME>> are who is
+# answering and where it runs; <<AGENT>> is the agent's own part (see "agents" below).
+def house_style(runtime, who="Pitwall, {{USER_NAME}}'s private assistant", agent=""):
+    text = (ROOT / "prompts" / "house-style.md").read_text(encoding="utf-8").strip()
+    text = text.replace("<<WHO>>", who).replace("<<RUNTIME>>", runtime)
+    return text.replace("<<AGENT>>", agent) if agent else text.replace("<<AGENT>>\n\n", "")
 
 
 # Built-in tool groups (Open WebUI meta.builtinTools; unlisted groups keep their default = on, except
@@ -96,20 +109,19 @@ def house_style(runtime):
 #   users        search_users: only for @mentions on multi-user instances
 #   notes        Open WebUI Notes: not used
 #   automations  scheduled prompts / Python code actions: no use yet, biggest tool (~1.4k tokens), code risk
-#   knowledge    knowledge-base tools: no knowledge bases yet (turn on per assistant later)
-#   todos        visible checklists: noise in general chat (turn on for Research/Analyst)
+#   knowledge    knowledge-base tools: no knowledge bases yet (turn on per agent later)
+#   todos        visible checklists: noise in general chat (on for research only)
 #   calendar     Open WebUI's own calendar: not used
 #   code_interpreter  the in-browser Python (Pyodide): the Workspace machine does this properly
 #   canvas, artifacts  Open WebUI canvases and saved pages: not used; manage_canvas and manage_artifact are the two
 #                largest tool descriptions (~1.3k tokens each) and crowded generate_image out of Redline's view
 #                (2026-12-18). Files and graphics are made in the Workspace instead.
-# On: time, ask_user, files, past chats, memory, skills (create_skill), web search, image generation.
-BUILTIN_TOOLS = {"tools": False, "models": False, "users": False, "notes": False, "automations": False,
-                 "code_interpreter": False, "canvas": False, "artifacts": False,
-                 "knowledge": False, "todos": False, "calendar": False}
-
-# Features switched on by default in every new chat with these models (the chat's toggles).
-DEFAULT_FEATURES = ["web_search", "image_generation"]
+#   subagents    one agent starting another: it hands the whole request to the other engine, so a chat at home could end
+#                up in the cloud unannounced (2026-12-22)
+#   channels, tasks, notifications, video_generation   not used
+# What is left (time, ask_user, files, past chats, memory, skills, web search, image generation) is set per agent below.
+NEVER = ("tools", "models", "users", "notes", "automations", "code_interpreter", "canvas", "artifacts", "knowledge",
+         "calendar", "subagents", "channels", "tasks", "notifications", "video_generation")
 
 # New-chat screen: greeting + message box only. "activity" is a built-in widget that Open WebUI always
 # re-adds unless listed with hidden=true. Applied to this user (see apply_interface for other users).
@@ -167,7 +179,7 @@ SCRAMBLE_CONTROLS = effort_control(
      ("max", "Max", "max")],
     "medium", "openrouter",   # default Medium (user, 2026-12-19); Redline and Slipstream stay High
     "Reasoning effort. Higher levels think longer, and thinking is billed as output ($15 per million tokens).")
-REDLINE_RUNTIME = "You run as a local model on {{USER_NAME}}'s own workstation, on their own hardware."
+REDLINE_RUNTIME = "You run as a local model on a private workstation, not in the cloud."
 SLIPSTREAM_RUNTIME = "You run as a cloud model served through OpenRouter."
 SCRAMBLE_RUNTIME = SLIPSTREAM_RUNTIME
 
@@ -195,27 +207,9 @@ COMPACTION = {"ENABLE_CONTEXT_COMPACTION": True, "CONTEXT_COMPACTION_MODEL": "",
               "CONTEXT_COMPACTION_TOKEN_CAP": SLIPSTREAM_COMPACT_AT,
               "CONTEXT_COMPACTION_RETENTION_PERCENTAGE": 40}
 
-# Who besides the admin may use which model (Open WebUI access grants; no grant = admin only).
-# Isanne (second user, 2026-12-17): all engines (Scramble since 2026-12-19, user: "Add scramble access for isanne").
-# Scramble shares the $2.50 weekly OpenRouter budget with Slipstream.
-MODEL_ACCESS = {LOCAL: ["Isanne"], OR_MUSE: ["Isanne"], OR_NEON: ["Isanne"]}
-
-# New chats (user, 2026-12-19: "default new chat model to redline when available and slipstream when not. Never default
-# to scramble. Same defaults for me"). Open WebUI 0.14 picks, in order: a personal default (Settings; it wins, so
-# nobody has one), then this default if it is in the loaded model list, else the first visible model in MODEL_ORDER.
-# Redline is listed only while WORKSTATION answers, so without it the first is Slipstream; Scramble is never first.
-DEFAULT_MODEL = LOCAL
-MODEL_ORDER = [LOCAL, OR_MUSE, OR_NEON]
-
-# Structure (decided with the user 2026-12-17): the model picker holds the engines only (Redline, Slipstream, and
-# since 2026-12-19 Scramble, the break-glass engine).
-# Everything else is something general chat can do:
-#   - files and graphics: the Workspace machine below is attached to every engine by default (meta.machineId);
-#     its know-how lives in the machine's own system prompt (deploy/pitwall/open-terminal/config.toml "info").
-#   - Shakedown (MEDIASERVER): a tool switched on per chat from the composer's + menu, off by default. Its
-#     instructions come from the MCP server itself (shakedown/shakedown/instructions.md), so Open WebUI adds them
-#     only to chats where Shakedown is on.
-#   - web search: the chat toggle, on by default.
+# Shakedown (MEDIASERVER) is a tool switched on per chat from the composer's + menu, off by default. Its instructions come
+# from the MCP server itself (shakedown/shakedown/instructions.md), so Open WebUI adds them only to chats where it is on.
+# The agents that only look things up or draw never get it (functions/agent_limits.py).
 REMOVE_TOOL_SERVERS = ["pitcrew"]  # renamed to Shakedown 2026-12-17
 TOOL_SERVERS = [
     {
@@ -256,11 +250,88 @@ IMAGES = {
                  "IMAGE_EDIT_DEFAULT_MODEL": "pitwall-images:meta/muse-image-2"},
 }
 
+# --------------------------------------------------------------------------- agents
+# Every entry in the picker is an agent: someone, on an engine, with the tools that job needs (owner's to-do, 19 to
+# 21 December 2026). How each one talks is in prompts/agents/<role>.md; everything else about them is here.
+# The prompt, from general to personal: house style, the character, its tools and who takes over (desk() below); Open WebUI
+# adds the person's own notes at the end.
+#
+# What shaped this (tested on Open WebUI 0.14.3):
+# - The everyday agent lives on the engines' own entries. Those leave the picker when their engine is off, which is what
+#   makes "Redline when it's on, otherwise Slipstream" work. An entry built on top of an engine stays listed and then
+#   fails with "Model not found".
+# - The builder at home lives on the second name Strata lists for the same engine, for the same reason.
+# - An entry built on top of an engine inherits nothing from it: effort, fallbacks, compaction, filters and tools are
+#   written out for each.
+# - capabilities and builtinTools are limits. machineId, toolIds and defaultFeatureIds only preset the page.
+STRATA_ID = "qwen4-35b-a3b-gsq-rco-iq3_xxs"   # Strata's own name for Redline
+
+ENGINES = {
+    "home": {"id": LOCAL, "label": "Redline", "runtime": REDLINE_RUNTIME, "controls": REDLINE_CONTROLS,
+             "params": {"compact_token_threshold": REDLINE_COMPACT_AT}},
+    "cloud": {"id": OR_MUSE, "label": "Slipstream", "runtime": SLIPSTREAM_RUNTIME, "controls": SLIPSTREAM_CONTROLS,
+              "params": {"compact_token_threshold": SLIPSTREAM_COMPACT_AT},
+              "custom_params": {"models": [OR_DEEPSEEK, OR_QWEN]},   # fallback order after Ember
+              "filter_ids": ["slipstream_status"]},
+    # Break glass (user, 2026-12-19): the smartest engine and the most expensive; no fallback, so a failure shows.
+    "scramble": {"id": OR_NEON, "label": "Scramble", "runtime": SCRAMBLE_RUNTIME, "controls": SCRAMBLE_CONTROLS,
+                 "params": {"compact_token_threshold": SCRAMBLE_COMPACT_AT}},
+}
+
+# has: of what an agent may have at all, what this one gets. can: the same in words, for its prompt.
+# takes: how the others describe it when a chat needs it.
+AGENTS = {
+    "everyday": {
+        "name": "Rally", "about": "Start here. Good for nearly everything.",
+        "has": ("web", "images", "memory", "chats", "files", "ask", "shakedown"),
+        "can": "You can search the web, read what's attached, look back at earlier chats, remember things and make a quick "
+               "picture. You can't make or change files.",
+        "takes": "everything else, day to day",
+        "passes_to": ("build", "research", "images", "judgement")},
+    "research": {
+        "name": "Dyno", "about": "When it has to be right. Shows who said so.",
+        "has": ("web", "chats", "files", "ask", "todos"),
+        "can": "You can search the web, read whole pages and whatever is attached, and look back at earlier chats. Anything "
+               "factual you look up before you answer, also when you think you know. You can't make files or pictures.",
+        "takes": "questions that have to be checked properly, with sources",
+        "passes_to": ("build", "judgement", "everyday")},
+    "build": {
+        "name": "Fettle", "about": "Makes and mends documents, sheets and files.",
+        "has": ("workspace", "web", "images", "memory", "chats", "files", "ask", "skills", "shakedown"),
+        "can": "You have a workspace with files, a terminal and office programs. You can also search the web, and make "
+               "pictures for what you're building.",
+        "takes": "making and changing files (documents, spreadsheets, presentations, scripts)",
+        "passes_to": ("research", "images", "judgement")},
+    "images": {
+        "name": "Drift", "about": "Makes new pictures and changes old ones.",
+        "has": ("images",),
+        "can": "You make pictures and change them. You have no web search and no files.",
+        "takes": "pictures worth taking some time over",
+        "passes_to": ("everyday", "build")},
+    "judgement": {
+        "name": "Clutch", "about": "Big decisions and hard problems. Costs more.",
+        "has": ("workspace", "web", "memory", "chats", "files", "ask", "skills", "shakedown"),
+        "can": "You can search the web, and you have a workspace for files and calculations. You can't make pictures.",
+        "takes": "the hardest problems; it costs the most, so suggest it rarely",
+        "passes_to": ("build", "everyday")},
+    "quick": {
+        "name": "Blip", "about": "Short answers, straight away.",
+        "has": ("web", "ask"),
+        "can": "You can search the web. You can't make files or pictures.",
+        "takes": "",
+        "passes_to": ("everyday", "research", "build")},
+}
+
+
 # Prompts (Workspace > Prompts; type "/" in chat). Brand kits are the user's own design systems, kept in each
 # user's Workspace home (officekit brand ..., guidance in deploy/pitwall/open-terminal/config.toml). /brand-kit is
 # the UI entry point: a form for name, colours, fonts, look and rules, sent with whatever files the user attaches.
+# They need the Workspace, and new chats open on an agent without it: that one must not guess that there are no kits.
+BUILDER = AGENTS["build"]["name"]
+NEEDS_WORKSPACE = ("This needs your Workspace. If you don't have one, don't guess whether I have kits: say in one sentence that "
+                   f"I should switch to {BUILDER} and send this again.\n\n")
 PROMPTS = [
-    {"command": "brand-kit", "name": "Brand kit: create or update", "users": ["Isanne"], "content": (
+    {"command": "brand-kit", "name": f"Brand kit: create or update (with {BUILDER})", "users": ["Isanne"], "content": NEEDS_WORKSPACE + (
         'Create or update my brand kit "{{Brand name | text:placeholder="e.g. Office, or Isanne\'s practice":required}}".\n\n'
         'Colours: {{Colours | textarea:placeholder="In words or hex, e.g. deep navy as the main colour, warm gold accents, '
         'soft grey backgrounds. Leave empty to take them from my template or logo."}}\n'
@@ -270,70 +341,105 @@ PROMPTS = [
         'Rules: {{Rules | textarea:placeholder="Anything to always or never do, e.g. logo top right, never use red"}}\n\n'
         "I've attached any templates (PowerPoint or Word), logos, fonts or brand guidelines to this message. Use them "
         "first, then apply what I described above. Show me the brand sheet when it's ready.")},
-    {"command": "brands", "name": "My brand kits", "users": ["Isanne"], "content": (
+    {"command": "brands", "name": f"My brand kits (with {BUILDER})", "users": ["Isanne"], "content": NEEDS_WORKSPACE + (
         "List my brand kits and show each one's brand sheet in the chat. If I have none yet, tell me in two sentences "
         "how to make one with /brand-kit.")},
 ]
 
+
+def desk(role, engine):
+    """The part of the prompt about tools and colleagues."""
+    me = AGENTS[role]
+    lines = [f"You're called {me['name']}. It's only a name: don't explain it, and no car or racing talk because of it.",
+             me["can"], "",
+             "Someone else can take over: {{USER_NAME}} taps your name in the message box, picks them, and they can read the "
+             "whole chat."]
+    lines += [f"- {AGENTS[r]['name']}: {AGENTS[r]['takes']}." for r in me["passes_to"]]
+    if engine == "home":
+        home = "" if role == "build" else f" ({AGENTS['build']['name']} has a version at home too)"
+        lines.append("You run at home and this chat stays there, except what goes into a web search or a picture request: those "
+                     f"go to outside services. The others run in the cloud{home} and would get the whole conversation, so say "
+                     "that when you suggest one.")
+    if role == "judgement":
+        lines.append("Every message here costs a good deal more than anywhere else. Once the hard part is done, say who can "
+                     "finish it.")
+    can_be_off = [name for tool, name in (("web", "web search"), ("workspace", "the workspace")) if tool in me["has"]]
+    if can_be_off:
+        lines.append(f"When something needs {' or '.join(can_be_off)} and it isn't among your functions, it's switched off in "
+                     "this chat: say so, and don't answer as if you'd used it.")
+    lines.append("When a job needs someone else, do the part you can first, then say in one sentence who to pick. Don't pass "
+                 "on what you can do yourself.")
+    return "\n".join(lines)
+
+
+def agent_prompt(role, engine):
+    has, name = AGENTS[role]["has"], AGENTS[role]["name"]
+    character = (ROOT / "prompts" / "agents" / f"{role}.md").read_text(encoding="utf-8").strip()
+    text = house_style(ENGINES[engine]["runtime"], who=f"{name}, one of the assistants on Pitwall, {{{{USER_NAME}}}}'s private AI",
+                       agent=f"## How you work\n{character}\n\n## What you have here\n{desk(role, engine)}")
+    if "images" not in has:      # the house style's line about making pictures
+        text = re.sub(r"(?m)^- Images: .*\n", "", text)
+    elif "web" not in has:
+        text = re.sub(r"(?m)^(- Images: .*?) Search the web for a photo .*$", r"\1", text)
+    if role == "images":         # it has no clock either
+        text = re.sub(r" When the time of day matters, get it from `get_current_timestamp`.*$", "", text)
+    return text
+
+
+def agent(role, engine, id=None, effort=None):
+    """One picker entry. id: none = on the engine's own entry; "pitwall-..." = an extra entry on top of the engine."""
+    a, e = AGENTS[role], ENGINES[engine]
+    has = a["has"]
+    on = {"web_search": "web" in has, "image_generation": "images" in has, "memory": "memory" in has}
+    controls = e["controls"] if not effort else {"effort": {**e["controls"]["effort"], "default": effort}}
+    return {
+        "role": role, "id": id or e["id"], "base": e["id"] if (id or "").startswith("pitwall-") else None,
+        "name": f"{a['name']} \u00b7 {e['label']}", "description": a["about"], "system": agent_prompt(role, engine),
+        "avatar": f"{role}-home" if engine == "home" else role,
+        "controls": controls, "params": e["params"], "custom_params": e.get("custom_params"),
+        "capabilities": {**on, "terminal": "workspace" in has, "code_interpreter": False, "video_generation": False},
+        "builtin_tools": {**dict.fromkeys(NEVER, False), **on, "time": role != "images", "chats": "chats" in has,
+                          "files": "files" in has, "user_input": "ask" in has, "skills": "skills" in has,
+                          "todos": "todos" in has},
+        "features": [f for f in ("web_search", "image_generation") if on[f]],   # switched on in a new chat
+        "machine_id": "workspace" if "workspace" in has else None,
+        "filter_ids": [*e.get("filter_ids", ()), *(["workspace_attachments"] if "workspace" in has else []),
+                       *(["chat_status"] if on["image_generation"] else []),
+                       *(["agent_limits"] if "shakedown" not in has else [])],
+    }
+
+
+# In picker order. Redline's two are listed only while WORKSTATION answers.
 MODELS = [
-    {
-        "id": LOCAL,
-        "name": "Redline · Qwen4 35B",
-        "description": "Local engine on your workstation. Private: nothing leaves home.",
-        "controls": REDLINE_CONTROLS,
-        "params": {"compact_token_threshold": REDLINE_COMPACT_AT},
-        "system": house_style(REDLINE_RUNTIME),
-        "machine_id": "workspace",   # files and graphics in general chat
-        "filter_ids": ["workspace_attachments", "chat_status"],
-        "avatar": "redline",
-        "suggestions": [],   # no suggested prompts (user, 2026-12-18)
-        "background": True,
-        "builtin_tools": BUILTIN_TOOLS,
-        "default_features": DEFAULT_FEATURES,
-    },
-    # Other names the engines list for the same model (kept hidden so the picker shows Redline once): Strata's own id,
-    # and Unsloth Studio's (installed on WORKSTATION, not running).
-    {"id": "qwen4-35b-a3b-gsq-rco-iq3_xxs", "name": "Qwen4 35B (Strata id, duplicate of Redline)", "hidden": True,
-     "active": False},
+    agent("everyday", "home"),
+    agent("everyday", "cloud"),
+    agent("build", "home", id=STRATA_ID),
+    agent("build", "cloud", id="pitwall-build"),
+    agent("research", "cloud", id="pitwall-research"),
+    agent("images", "cloud", id="pitwall-images", effort="medium"),
+    agent("quick", "cloud", id="pitwall-quick", effort="minimal"),
+    agent("judgement", "scramble"),
+    # Other names an engine lists for the same model (Unsloth Studio is installed on WORKSTATION, not running).
     {"id": LOCAL + ":IQ3_XXS", "name": "Qwen4 35B (duplicate of Redline)", "hidden": True, "active": False},
     {"id": LOCAL + ":ngram/Qwen4-35B-A3B-ngram-BF16", "name": "Qwen4 n-gram table (not a model)",
      "hidden": True, "active": False},
-    {
-        "id": OR_MUSE,
-        "name": "Slipstream · Muse Ember 1.1",
-        "description": "Cloud engine via OpenRouter, with automatic fallback.",
-        "controls": SLIPSTREAM_CONTROLS,
-        "custom_params": {"models": [OR_DEEPSEEK, OR_QWEN]},  # fallback order after Ember
-        "params": {"compact_token_threshold": SLIPSTREAM_COMPACT_AT},
-        "filter_ids": ["slipstream_status", "workspace_attachments", "chat_status"],
-        "system": house_style(SLIPSTREAM_RUNTIME),
-        "machine_id": "workspace",   # files and graphics in general chat
-        "avatar": "slipstream",
-        "suggestions": [],   # no suggested prompts (user, 2026-12-18)
-        "background": True,
-        "builtin_tools": BUILTIN_TOOLS,
-        "default_features": DEFAULT_FEATURES,
-    },
-    {   # Break glass (user, 2026-12-19): the smartest engine and the most expensive; no fallback, so a failure shows.
-        "id": OR_NEON,
-        "name": "Scramble · Gemini 4 Neon",
-        "description": "Break glass only: the smartest engine on the pit wall, and the most expensive.",
-        "controls": SCRAMBLE_CONTROLS,
-        "params": {"compact_token_threshold": SCRAMBLE_COMPACT_AT},
-        "filter_ids": ["workspace_attachments", "chat_status"],
-        "system": house_style(SCRAMBLE_RUNTIME),
-        "machine_id": "workspace",   # files and graphics in general chat
-        "avatar": "scramble",
-        "suggestions": [],
-        "background": True,
-        "builtin_tools": BUILTIN_TOOLS,
-        "default_features": DEFAULT_FEATURES,
-    },
 ]
+
+# Who besides the admin may use which entry (Open WebUI access grants; no grant = admin only). An agent on top of an engine
+# needs the grant on the engine as well. Isanne (second user, 2026-12-17): everyone, Scramble included since 2026-12-19
+# (user: "Add scramble access for isanne"); it shares the $2.50 weekly OpenRouter budget with Slipstream.
+MODEL_ACCESS = {m["id"]: ["Isanne"] for m in MODELS if m.get("role")}
+
+# New chats (user, 2026-12-19: "default new chat model to redline when available and slipstream when not. Never default
+# to scramble. Same defaults for me"). Open WebUI 0.14 picks, in order: a personal default (Settings; it wins, so
+# nobody has one), then this default if it is in the loaded model list, else the first visible model in MODEL_ORDER.
+# So the first two are the everyday agent, at home and in the cloud, and Scramble is last.
+DEFAULT_MODEL = LOCAL
+MODEL_ORDER = [m["id"] for m in MODELS if m.get("role")]
 
 
 # --------------------------------------------------------------------------- API plumbing
-KEY = secret("openwebui-api-key.txt")
+KEY = "" if EXPORT else secret("openwebui-api-key.txt")
 
 
 def call(method, path, body=None):
@@ -432,7 +538,8 @@ def apply_removals():
 
 def unchanged(existing, form):
     """True when every field we manage already has the wanted value (avoids no-op versions)."""
-    if existing.get("name") != form["name"] or bool(existing.get("is_active")) != form["is_active"]:
+    if existing.get("name") != form["name"] or bool(existing.get("is_active")) != form["is_active"] \
+            or (existing.get("base_model_id") or None) != form["base_model_id"]:
         return False
     for section in ("meta", "params"):
         have = existing.get(section) or {}
@@ -441,46 +548,61 @@ def unchanged(existing, form):
     return True
 
 
+def model_form(m):
+    """One entry as Open WebUI stores it. Every setting we manage is written out, also when empty, so taking something
+    away from an agent here takes it away there."""
+    params = {**(m.get("params") or {})}
+    for key, name in (("controls", "model_controls"), ("custom_params", "custom_params"), ("system", "system")):
+        if m.get(key):
+            params[name] = m[key]
+    meta = {"description": m.get("description"), "hidden": m.get("hidden", False)}
+    if m.get("role"):
+        meta |= {"capabilities": m["capabilities"], "builtinTools": m["builtin_tools"], "defaultFeatureIds": m["features"],
+                 "machineId": m["machine_id"], "filterIds": m["filter_ids"], "toolIds": [],
+                 "suggestion_prompts": [],   # none on the new-chat screen (user, 2026-12-18), else Open WebUI's defaults
+                 "profile_image_url": avatar(m["avatar"])}
+    return {"id": m["id"], "base_model_id": m.get("base"), "name": m["name"], "meta": meta, "params": params,
+            "is_active": m.get("active", True)}
+
+
 def apply_models():
-    background = watermark_url() if any(m.get("background") for m in MODELS) else None
+    background = None
     for m in MODELS:
-        params = {}
-        if m.get("controls"):
-            params["model_controls"] = m["controls"]
-        if m.get("custom_params"):
-            params["custom_params"] = m["custom_params"]
-        if m.get("system"):
-            params["system"] = m["system"]
-        params.update(m.get("params") or {})
-        meta = {"description": m.get("description"), "hidden": m.get("hidden", False)}
-        if m.get("filter_ids"):
-            meta["filterIds"] = m["filter_ids"]
-        if m.get("builtin_tools"):
-            meta["builtinTools"] = m["builtin_tools"]
-        if m.get("default_features"):
-            meta["defaultFeatureIds"] = m["default_features"]
-        if m.get("tool_ids"):
-            meta["toolIds"] = m["tool_ids"]
-        if m.get("machine_id"):
-            meta["machineId"] = m["machine_id"]
-        if "suggestions" in m:          # [] = no suggested prompts on the new-chat screen (else Open WebUI's defaults)
-            meta["suggestion_prompts"] = m["suggestions"]
-        if m.get("avatar"):
-            meta["profile_image_url"] = avatar(m["avatar"])
-        if m.get("background") and background:
-            meta["background_image_url"] = background
-        form = {"id": m["id"], "base_model_id": m.get("base"), "name": m["name"],
-                "meta": meta, "params": params, "is_active": m.get("active", True)}
+        form = model_form(m)
         status, existing = call("GET", "/api/v1/models/model?id=" + urllib.parse.quote(m["id"], safe=""))
-        if status == 200 and existing and unchanged(existing, form):
+        existing = existing if status == 200 and existing else None
+        if m.get("role") and not ((existing or {}).get("meta") or {}).get("background_image_url"):
+            background = background or watermark_url()
+            if background:
+                form["meta"]["background_image_url"] = background
+        if existing and unchanged(existing, form):
             print(f"same    {ascii(m['name'])}")
             continue
-        path = "/api/v1/models/model/update" if status == 200 and existing else "/api/v1/models/create"
+        if existing:   # an update replaces everything: keep what isn't ours (the background, a voice, ...)
+            form["meta"] = {**(existing.get("meta") or {}), **form["meta"]}
+        path = "/api/v1/models/model/update" if existing else "/api/v1/models/create"
         if DRY:
             print(f"would {path.rsplit('/', 1)[-1]}: {ascii(m['name'])}")
             continue
         status, res = call("POST", path, form)
         print(f"{path.rsplit('/', 1)[-1]:7} {status}  {ascii(m['name'])}" + ("" if status == 200 else f"  -> {res}"))
+
+
+def export_agents(path):
+    """The agents as an import file. Importing adds and changes entries, never deletes any; entries that exist keep their
+    owner, access and background."""
+    watermark = "data:image/png;base64," + base64.b64encode((BRAND / "chat-watermark.png").read_bytes()).decode()
+    rows = []
+    for m in MODELS:
+        if not m.get("role"):
+            continue
+        row = model_form(m)
+        if m["id"] not in (LOCAL, OR_MUSE, OR_NEON):   # new to Open WebUI: brings its own background and access
+            row["background_image_data"] = watermark
+            row["access_grants"] = [{"principal_type": "user", "principal_id": SHARE, "permission": "read"}] if SHARE else []
+        rows.append(row)
+    pathlib.Path(path).write_text(json.dumps(rows, ensure_ascii=False, indent=1), encoding="utf-8")
+    print(f"{path}: {len(rows)} agents" + ("" if SHARE else " (new ones not shared: no --share)"))
 
 
 def users():
@@ -695,6 +817,10 @@ def apply_interface():
             status, res = call("POST", "/api/v1/users/user/settings/update", {**mine, "ui": {**ui, "homeWidgets": HOME_WIDGETS}})
             print("  update:", status if status == 200 else f"{status} {res}")
 
+
+if EXPORT:
+    export_agents(EXPORT)
+    sys.exit()
 
 USERS = users()
 apply_connections()

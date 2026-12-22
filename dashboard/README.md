@@ -11,13 +11,16 @@ Plan, limits and sources: [`../docs/dashboard-plan.md`](../docs/dashboard-plan.m
 
 The page answers, in order: **is anything wrong / about to cost money / running out early?**
 1. **Verdict**: one line ("All clear" or what needs attention, with dates) + the next resets.
-2. **Running out**: web search (Exa, then Keenable) and OpenRouter ("Slipstream + Scramble": this week against the
+2. **Alerts** (2026-12-22): what is down on MEDIASERVER and Pitwall, buttons to keep a machine quiet while you work on it,
+   and what reached the phone (`docs/alerts.md`). A button only leaves a request file; `pitwall-health` checks it and
+   carries it out.
+3. **Running out**: web search (Exa, then Keenable) and OpenRouter ("Slipstream + Scramble": this week against the
    $2.50 budget, with month-target and credit sub-meters) as fuel tanks: what's left, a meter with a hatched
    projection to the period end, and "lasts the month" or "runs out around <date>" from the recent pace
    (last 7 days of actual use, not the calendar fraction).
-3. **Free-tier guardrails**: Oracle limits as a quiet meter list; rows that are fine are dimmed, problems sort to the top.
-4. **Systems**: chips that only turn amber/red when something is off.
-5. **Usage**: one headline + 14-day sparkline per vendor; full detail behind "more". The OpenRouter card leads with
+4. **Free-tier guardrails**: Oracle limits as a quiet meter list; rows that are fine are dimmed, problems sort to the top.
+5. **Systems**: chips that only turn amber/red when something is off.
+6. **Usage**: one headline + 14-day sparkline per vendor; full detail behind "more". The OpenRouter card leads with
    this week's spend against the budget and a per-model table for the week (OpenRouter's figures for finished UTC
    days, plus today so far), with today / month / all-time / credit badges.
 `/wake` is an engine-start panel: hold START, rev to the redline, it fires the wake; the needle sweeps when
@@ -39,7 +42,8 @@ the dark surface (new `#5AB26B`, from the cache `#857C69` as a context grey).
 
 | File | What |
 | --- | --- |
-| `server.py` | stdlib HTTP server on `127.0.0.1:8090`: pages, `/api/summary`, `/api/workstation`, `POST /api/wake` |
+| `server.py` | stdlib HTTP server on `127.0.0.1:8090`: pages, `/api/summary`, `/api/workstation`, `/api/alerts`, `POST /api/wake` |
+| `alerts.py` | the Alerts panel: reads what `pitwall-health` wrote, leaves it a request; `tests/test_alerts.py` |
 | `sources.py` | cached sources, money-gate logic, OpenRouter, Shakedown, Oracle cache handling |
 | `local_sources.py` | pitwall-side sources: Open WebUI DB (read-only), host `/proc`, Redline engine (Strata `/v1/status` + `/metrics`, tallied per day in `$DASH_STATE/engine-days.json` because Strata counts only since its last start; 90 days shown, in the nightly backup) and Redline's Pitwall replies (tool calls by tool, failures, compactions) |
 | `oracle_job.py` | one-shot Oracle collector (OCI SDK, instance principal), started by the server when its cache is stale |
@@ -60,7 +64,7 @@ the dark surface (new `#5AB26B`, from the cache `#857C69` as a context grey).
 `infra/pitwall/bootstrap.sh` installs it: the files in `/opt/pitwall-dash`, the Oracle SDK venv, the unit, and
 Tailscale Serve 8443 → 127.0.0.1:8090. First-time secrets go into `/etc/pitwall-dash` by hand (see bootstrap.sh).
 
-**Update:** copy the changed files into `/opt/pitwall-dash/`, then `sudo systemctl restart pitwall-dash`.
+**Update:** run `bootstrap.sh` as in [`../docs/deployment.md`](../docs/deployment.md) (Redeploy / update). It installs the changed files and restarts the dashboard only when `server.py`, `sources.py`, `local_sources.py` or the unit changed; the pages in `static/` are live at once.
 **Remove:** `sudo tailscale serve --https=8443 off`, `sudo systemctl disable --now pitwall-dash`, then `sudo rm -rf /opt/pitwall-dash /etc/pitwall-dash /etc/systemd/system/pitwall-dash.service`.
 
 ## Run on the laptop (dev)

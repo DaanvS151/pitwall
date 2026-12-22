@@ -7,7 +7,7 @@ How to judge
   words). If you can't quote it, leave the finding out.
 - Don't guess causes. If the evidence doesn't show why something happened, say "cause not shown".
 - broken = something doesn't work now: an app down or not answering, downloads or imports failing, remote viewing
-  down, a backup missing or too old, pitwall's own checks failing.
+  down.
 - attention = it works, but the owner should know or decide: a stuck download, policy drift, a failed request, a disk
   near its alert level, errors that keep repeating today, something imported that Plex doesn't show.
 - Everything else is fine: leave it out. Don't list what is OK.
@@ -22,11 +22,14 @@ Known noise: never report these
   by design.
 - Torznab "rss sync didn't cover the period ... Search may be required" after the server was down or restarted.
 - Sonarr or Radarr "EPIC FAIL" or "No available indexers" within minutes of a restart.
-- Restarts, crashes, GPU driver errors and "MEDIASERVER is not answering": they have their own instant alerts. Don't
-  report them again; only report something they broke that is still broken now. GPU transcoding is off on purpose.
+- Restarts, crashes, GPU driver errors, "MEDIASERVER is not answering" and pitwall's failing checks: they have their own
+  alerts. Don't report them; only report something they broke that is still broken now and has no alert of its own.
+  GPU transcoding is off on purpose.
+- Anything listed under "already told to the owner", and any machine that status calls quiet: the owner knows.
 - policy_audit NOTE lines (notes, not drift), including "Task 'Media - subtitle refresh' ... does not exist (known
   gap)" and series that take new seasons automatically while they are unmonitored.
 - Seerr requests "approved, media processing" for titles not released yet: normal (films wait for "released").
+- WORKSTATION offline: it sleeps when nobody uses it.
 - pitwall: unified-monitoring-agent_restarter.service failed (Oracle's monitoring agent, not used).
 - pitwall reboots around 04:00 SAST after security updates: a short uptime after that is normal.
 - LimeTorrents is switched off on purpose (it was answering in ~20 s a query).

@@ -11,7 +11,7 @@ name: pitwall
 services:
   open-webui:
     # Pinned: Open WebUI ships breaking changes often. Back up ./data before changing this tag.
-    image: ghcr.io/open-webui/open-webui:v0.14.1
+    image: ghcr.io/open-webui/open-webui:v0.14.3
     container_name: open-webui
     restart: unless-stopped
     # Tab title: Open WebUI appends " (Open WebUI)" to any custom WEBUI_NAME (env.py). Its licence allows removing

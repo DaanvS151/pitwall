@@ -5,6 +5,8 @@
     GET  /api/summary      everything, cached per source (?refresh=oracle forces the Oracle job)
                            (a background thread reads Redline's engine every minute so its daily totals stay complete)
     GET  /api/workstation  {"state": "On"|"Off"} via Shakedown on MEDIASERVER
+    GET  /api/alerts       what is down, what is quiet, what reached the phone (alerts.py)
+    POST /api/alerts       ask pitwall-health to be quiet about a machine, or to watch it again
     POST /api/wake         wake WORKSTATION via Shakedown -> host-metrics (Wake-on-LAN from MEDIASERVER)
     GET  /healthz
 
@@ -22,6 +24,7 @@ import urllib.parse
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import alerts  # noqa: E402
 import sources  # noqa: E402
 
 STATIC = HERE / "static"
@@ -78,7 +81,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 q = urllib.parse.parse_qs(url.query)
                 if "oracle" in q.get("refresh", []):
                     sources.oracle(force=True)
-                return self._send(200, sources.summary())
+                return self._send(200, {**sources.summary(), "alerts": alerts.view()})
+            if path == "/api/alerts":
+                return self._send(200, {"alerts": alerts.view()})
             if path == "/api/workstation":
                 c = sources.CACHE.get("workstation", sources.workstation, sources.TTL["workstation"])
                 v = c.get("value") or {}
@@ -96,14 +101,27 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self._send(500, {"ok": False, "error": "internal error"})
 
     def do_POST(self):
-        if urllib.parse.urlsplit(self.path).path != "/api/wake":
+        path = urllib.parse.urlsplit(self.path).path
+        if path not in ("/api/wake", "/api/alerts"):
             return self._send(404, {"ok": False, "error": "not found"})
         # Same-origin page only: a custom header forces a CORS preflight that we never answer, plus an Origin allowlist.
         origin = self.headers.get("Origin")
         if self.headers.get("X-Pitwall-Wake") != "1" or (origin and origin not in ORIGINS) \
                 or self.headers.get("Sec-Fetch-Site") not in (None, "same-origin"):
-            log("WAKE refused (bad origin/header)", self._user(), origin)
+            log(f"{path} refused (bad origin/header)", self._user(), origin)
             return self._send(403, {"ok": False, "message": "Not allowed."})
+        if path == "/api/alerts":
+            size = self.headers.get("Content-Length") or ""
+            if not size.isdigit() or int(size) > 1000:
+                return self._send(400, {"ok": False, "message": "That request didn't make sense."})
+            try:
+                raw = self.rfile.read(int(size))
+                code, res = alerts.ask(raw)
+            except OSError as e:
+                code, res = 500, {"ok": False, "message": "Couldn't save that. Nothing has changed."}
+                log("ERROR", path, type(e).__name__)
+            log("ALERTS", self._user(), code, raw.decode("utf-8", "replace")[:120] if code == 200 else "")
+            return self._send(code, res)
         with _wake["lock"]:
             gap = time.time() - _wake["at"]
             if gap < WAKE_GAP_S:

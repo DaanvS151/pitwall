@@ -2,6 +2,64 @@
 
 Newest first. Each: what, why, consequences.
 
+## 2026-12-22 (agents instead of bare engines)
+
+- **The model picker holds six agents instead of three engines** (owner's to-do: "every current model is reachable only through a named agent"). An agent is a character, an engine and only the tools its job needs. Who does what: `docs/agents.md`. This replaces 17 December's "engines only"; documents are still one agent's job.
+  - The everyday agent sits on the engines' own entries. So new chats still open on Redline when it's on, otherwise on Slipstream, and old chats keep working.
+  - The everyday agent can't change files. When a job needs that, it says in one sentence who to pick.
+  - Limits hold on the server, not only on the page: `builtinTools`, `capabilities`, and the filter `agent_limits` for tool servers.
+  - Sub-agents stay off: a chat on Redline could send its text to the cloud through one.
+- **Characters are written as habits, about 100 words each.** Engines overdo adjectives, and turn any phrase worth remembering into a tic. The order is house style, character, the user's own notes. Notes win on style, never on accuracy or tools.
+- **Tested in a private copy of Open WebUI 0.14.3:** import, undo, switching inside a chat, and which tools each engine is really given. Claude stood in for the engines. In a blind test 97 of 144 answers were matched to the right agent; guessing gives 24.
+- **Not installed yet**, and not heard on the real engines.
+
+## 2026-12-22 (backups, the drive, season packs, the installer: ready, not installed)
+
+- **The laptop fetches the nightly backups too.** MEDIASERVER was the only machine that did, so since 20 December every copy has been on pitwall itself. `docs/backups.md`.
+- **The Workspace as a drive on the laptop, with Samba on pitwall itself**, not in a container: that way it is the server that keeps everyone but DAAN_CANVAS out, whatever the tailnet policy says. It has its own login, because the files belong to the server's admin account. It shares `Documents/pitwall`, as asked; most files the agents make are elsewhere in `Documents`, and widening it is one line. `docs/samba.md`.
+- **Sonarr refuses season packs over 40 GB**, through a custom format. Sonarr's own limits are per minute, and a pack of 25 episodes had stayed within them at 81.2 GB. Single episodes can still add up to as much. `docs/inventory.md`, "Season pack limit".
+- **`bootstrap.sh` restarts or rebuilds only what a changed file belongs to, and refuses an Open WebUI older than the running one.** The copy on GitHub still said 0.14.1 while pitwall ran 0.14.3, and an older one can't open the newer database. It also installs two Workspace build files and a package it had forgotten; without those a rebuild from nothing would have failed. `docs/deployment.md`, "Redeploy / update".
+
+## 2026-12-22 (phone alerts: one problem, one message)
+
+- **`pitwall-health` is the only sender of phone alerts, and it decides per incident** (owner's to-do, 2026-12-20: one power-off for BIOS work had sent 13 notifications). It runs every minute, knows what depends on what, and sends one alert and one all-clear. The rules are in `deploy/pitwall/health/incidents.py`; `docs/alerts.md` has the numbers.
+  - **MEDIASERVER is reported after 12 minutes, not two.** This gives up part of 18 December's "I need to know the second this happens" for 20 December's request that outages of 4 and 9 minutes stay silent. One number to change.
+  - **A graphics driver error no longer rings by itself.** If the machine then freezes, the alert says the error came just before; if not, it is in the morning message. GPU transcoding has been off since 18 December, which makes it rarer.
+  - `mediaserver-watch` is gone: `pitwall-health` does its work. MEDIASERVER's scripts publish to a second private topic that Pitwall reads, instead of to the phone.
+  - Reminders every 12 hours are gone. A long outage is listed on Mondays.
+- **Pitwall needs a watcher outside.** MEDIASERVER was the only one, and nothing noticed Pitwall while it was dead. healthchecks.io's free plan does this without a machine at home.
+- **A backup that never leaves the server is now an alert** (after 3 days). From 20 December the nightly copies stayed on pitwall and nothing said so.
+
+## 2026-12-22 (neutral house style, personal notes per user)
+
+- **Not live yet:** it goes in together with the agents.
+- **The house style no longer describes one person.** Where the owner lives, their tone and their preferences move, word for word where possible, to their own system prompt in Open WebUI (they paste it themselves, before the agents go in: `docs/agents.md`). Before this, everyone's chats said the user lives in Gauteng and is technically literate, and Redline told everyone it ran on their own workstation.
+  - Order: house style, then the user's notes. The notes win on style, never on accuracy, honesty or tools.
+  - Notes that relied on the shared South African context need their own line about it.
+  - Changing the prompt by hand in Open WebUI and in this repo must go together: `owui_config.py` writes the repo's copy over the live one. `--dry-run` says `same` for every agent when they match.
+
+## 2026-12-19 (Open WebUI 0.14.3)
+
+- **Upgraded Open WebUI 0.14.1 → 0.14.3** (user: "Go ahead and upgrade webui now. And test for no regression after"). Both releases carry security fixes.
+- **Checked before the switch:**
+  - The tab-title patch's line is unchanged in 0.14.3.
+  - Uvicorn trusts forwarded headers, and Tailscale Serve sends `X-Forwarded-Proto: https` (shown with a throwaway echo endpoint, removed afterwards). So 0.14.2's browser session binding works behind Serve.
+  - Nobody was chatting.
+- **How:**
+  - Image pulled first.
+  - Open WebUI stopped and its data snapshotted to `/srv/pitwall/data/open-webui.pre-0.14.3-20261219` (1.3 GB).
+  - Only the `open-webui` container recreated. Down about 75 seconds, with one clean migration ("add nonce table").
+  - Rollback: restore the snapshot and switch the image back to v0.14.1.
+- **Workspace "Open WebUI Access" left at 0.14.2's new default (off).** Our machine had no saved preference. The setting gates Open WebUI's own text extraction for `read_file`, which we never used, and a tunnel that lets programs on the machine act as the user. Off is safer: model-written code in the Workspace can't use the user's account. Documents still work (tested below).
+- **Regression test passed:**
+  - Every Open WebUI setting matches `owui_config.py`: connections, all model entries, access grants, defaults and order, Shakedown, Workspace, images, prompts, compaction, web search.
+  - Plain answers on Redline, Slipstream and Scramble.
+  - Through saved chats: web search on Slipstream and on Redline, a Word document in the Workspace (skills, commands, write, display), Shakedown (`watching`), and image generation (one image router request). Test chats, the document and the image files were deleted afterwards.
+  - Slipstream's status line, all 17 `pitwall-health` checks, the dashboard reading the upgraded database, the health agent's report chat (created and deleted), branding files, the server-side name "Pitwall", and the sign-in page.
+  - Tonight's backup doesn't include the snapshot.
+  - `owui_webchat_test.py` gained `--machine ID` and `--image`. Without them it can't test the Workspace or image generation the way the web UI sends them.
+- **Consequence:** browser sessions moved to cookies, so both users sign in once more (browser and phone), with MFA for the admin. The snapshot and the old image go after a quiet week (todo).
+
 ## 2026-12-19 (repo on GitHub, budget alert, docs brought up to date)
 
 - **The repo is in git and on GitHub:** private `DaanvS151/pitwall` (user: "initialize git and push this to my private github like the media stack … We don't need automatic pushing or anything just sync to remote once now").
