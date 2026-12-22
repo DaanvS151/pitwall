@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<!-- Everyday agent on Redline: the same headset in green (green = Redline, at home). -->
+<rect x="12" y="12" width="488" height="488" rx="104" fill="#F0DFC2"/>
+<rect x="25" y="25" width="462" height="462" rx="91" fill="#202020"/>
+<g fill="none" stroke="#76CF86" stroke-width="30" stroke-linecap="round">
+<path d="M152 262 V226 A104 104 0 0 1 360 226 V262"/>
+<path d="M360 300 C360 338 334 350 290 350"/>
+</g>
+<rect x="124" y="238" width="54" height="88" rx="22" fill="#76CF86"/>
+<rect x="334" y="238" width="54" height="88" rx="22" fill="#76CF86"/>
+<circle cx="276" cy="350" r="19" fill="#76CF86"/>
+<path d="M120 392 H392 L384 410 H112 Z" fill="#76CF86"/>
+</svg>

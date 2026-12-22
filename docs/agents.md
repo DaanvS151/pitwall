@@ -1,0 +1,91 @@
+# Agents
+
+Everything in the model picker is an agent: a character, on an engine, with the tools its job needs. No bare engines are
+listed any more. Both users have all of them.
+
+| Agent | For | Runs on | Has | Doesn't have |
+| --- | --- | --- | --- | --- |
+| **Rally** | Anything, day to day. New chats open here | Redline when WORKSTATION is on, otherwise Slipstream | Web, attached files (reading), pictures, memory, past chats, Shakedown | Workspace, so it can't change files |
+| **Dyno** | Answers that have to be right, with sources | Slipstream | Web, attached files (reading), past chats | Workspace, pictures, memory, Shakedown |
+| **Fettle** | Documents, spreadsheets, presentations, scripts | Slipstream, and Redline when it's on | Workspace, web, pictures, memory, past chats, Shakedown | |
+| **Drift** | Making and changing pictures | Slipstream (pictures: Muse Image 2) | `generate_image` | Everything else |
+| **Clutch** | Big decisions and stubborn problems | Scramble, the expensive one | Workspace, web, memory, past chats, Shakedown | Pictures |
+| **Blip** | Short answers, fast | Slipstream at the lowest effort | Web | Everything else |
+
+The picker shows the engine after the name ("Rally · Redline"), so you can always see whether a chat stays at home.
+
+## In use
+
+- **Switching inside a chat:** tap the agent's name in the message box and pick another. The new one reads the whole chat.
+  Files attached before the switch reach the Workspace when Fettle or Clutch takes over.
+- **They hand over:** when a job needs a tool an agent doesn't have, it does the part it can and says in one sentence who
+  to pick. On Redline it adds that the others run in the cloud and would get the whole conversation.
+- **When WORKSTATION is off**, both Redline entries leave the picker and new chats open on Rally · Slipstream. Clutch is
+  never a default.
+
+## How an agent's prompt is put together
+
+1. `prompts/house-style.md`: the rules for everyone (accuracy, tools, form). It describes nobody.
+2. `prompts/agents/<role>.md`: the character. About 100 words on how this one works and talks, in habits, not adjectives.
+3. What it has, and who takes over: written by `desk()` in `scripts/owui_config.py` from the same table that sets the tools.
+4. The user's own notes, from their Open WebUI settings. They win over 1 to 3 on style, never on accuracy and tools.
+
+A character never talks about cars. The theme is in the names and the icons only.
+
+## What holds an agent to its tools
+
+| Limit | Enforced by | Can a user get round it in a chat? |
+| --- | --- | --- |
+| Web, pictures, memory, past chats, files, questions, skills | `builtinTools` and `capabilities` on the entry | No |
+| Workspace | `capabilities.terminal` | No |
+| Shakedown and any other tool server | the filter `agent_limits` | No. The model is told, and says so |
+
+Tested on Open WebUI 0.14.3 by asking each agent with every switch and tool forced on: each engine was offered only that
+agent's own tools. `defaultFeatureIds`, `toolIds` and `machineId` only preset the page; they are not limits.
+
+Off for everyone: sub-agents (a chat on Redline could send its text to the cloud through one), making tools and models,
+notes, automations, calendar, knowledge bases (until there are any).
+
+## Changing something
+
+All of it is in `scripts/owui_config.py`, in `AGENTS` (name, one-line description, tools, who it hands over to) and
+`MODELS` (which engine, in picker order), except the characters, which are in `prompts/agents/`.
+
+- **A name:** `name` in `AGENTS`. The hand-over lines and the picker follow by themselves. Then change it in this file.
+- **How one talks:** its file in `prompts/agents/`. Write what it does ("when someone is choosing, pick one"), not what it is
+  ("decisive"): engines overdo adjectives and turn any memorable phrase into a tic. Then ask it five everyday questions, and
+  check that it hasn't started repeating itself.
+- **Tools:** `has`, and say the same in words in `can`.
+- **Leave one out:** remove its line from `MODELS` and its role from the others' `passes_to`, then hide its entry in Open
+  WebUI (Admin > Settings > Models): the script never deletes.
+
+## Putting it live
+
+**From the laptop:** `python scripts/owui_config.py --dry-run`, then without it. It creates or updates the agents, the
+filters, who may use what, the picker order and the default.
+
+**From a phone, without the laptop:**
+
+1. `python scripts/owui_config.py --export agents.json --share <Isanne's user id>` writes a file for Open WebUI. It needs no
+   keys and no network.
+2. In Pitwall: Admin > Settings > Models > ⋯ > Import, and pick the file.
+
+An import sets the agents, their prompts, tools and icons. It can't install the filter `agent_limits`, change who may use an
+entry that already exists, or set the picker order; the next run of the script does those. Until then Dyno, Drift and Blip
+would get Shakedown if someone switches it on in their chat.
+
+**Undo:** import the undo file made at the same time. It puts the three engines back as they were on 2026-12-19 and hides the
+extra agents.
+
+## Checks
+
+| What | How |
+| --- | --- |
+| The agents fit together: names, tools, hand-overs, length | `python3 scripts/tests/test_agents.py` (no network) |
+| Every entry is as in the repo | `python scripts/owui_config.py --dry-run`: every agent says `same` |
+| New chats | Reload Pitwall: a new chat shows Rally. Turn WORKSTATION off and reload: still Rally, on Slipstream |
+| Tools | Ask Rally to change a Word file: it offers what it can and suggests Fettle. Ask Fettle: it does it |
+| Characters | Ask two agents "I ate the last mince pie and someone's going to notice" |
+
+**Still to do when WORKSTATION is back:** check Fettle · Redline (it uses the second name Strata lists for the same engine),
+and run the script once so that Isanne may use it.

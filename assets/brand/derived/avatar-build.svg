@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<!-- Build agent: a wheel nut. Cream = Slipstream. -->
+<rect x="12" y="12" width="488" height="488" rx="104" fill="#F0DFC2"/>
+<rect x="25" y="25" width="462" height="462" rx="91" fill="#202020"/>
+<g fill="none" stroke="#F0DFC2" stroke-width="32" stroke-linejoin="round">
+<path d="M256 104 L364 166 V290 L256 352 L148 290 V166 Z"/>
+<circle cx="256" cy="228" r="50" stroke-width="28"/>
+</g>
+<path d="M120 392 H392 L384 410 H112 Z" fill="#76CF86"/>
+</svg>
