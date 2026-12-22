@@ -38,7 +38,7 @@
    ssh pitwall 'sudo bash ~/pitwall/infra/pitwall/bootstrap.sh --check'
    ```
    `DRIFT` = something that differs. `a normal run would then do: …` = every restart and rebuild that follows.
-   The first time, with the work of 22 December 2026, expect about 18 `DRIFT` lines (the backup script, the alerts, the dashboard, `mediaserver-watch` no longer used) and two restarts: `systemctl daemon-reload` and `pitwall-dash`, the dashboard. No `docker compose`, so nobody in a chat notices. If you installed the alerts first (`docs/alerts.md`; only that way can they be undone with `--undo`), it is just the backup script and the dashboard's README.
+   The first time, with the work of 22 December 2026, expect about 27 `DRIFT` lines (the backup script, the alerts, the dashboard, eight new agent icons, the Workspace's guidance, `mediaserver-watch` no longer used) and three restarts: `systemctl daemon-reload`, `pitwall-dash` (the dashboard), and `docker compose restart open-terminal` (the Workspace, for a few seconds; only a chat that is working on a file notices). If you installed the alerts first (`docs/alerts.md`; only that way can they be undone with `--undo`), 11 lines are left and only the Workspace restarts.
 3. If that mentions `docker compose`, check that nobody is chatting (0 = nobody in the last 5 minutes). A restart of `open-webui` cuts off an answer that is being written, and the chat is away for a minute or so:
    ```bash
    ssh pitwall 'sudo docker logs open-webui --since 5m 2>&1 | grep -c "POST /api/chat/completions"'
@@ -48,6 +48,10 @@
    ssh pitwall 'sudo bash ~/pitwall/infra/pitwall/bootstrap.sh; sudo bash ~/pitwall/infra/pitwall/bootstrap.sh --check'
    ```
    It worked if you see `0 problem(s) left` and, at the end, `NO DRIFT`.
+5. If the backup script was one of the changes, make a backup now instead of finding out tomorrow. It takes a few minutes and must answer `backup ok`, with a time in the name from just now (in UTC):
+   ```bash
+   ssh pitwall 'sudo systemctl start pitwall-backup; sudo journalctl -u pitwall-backup -n 20 --no-pager -o cat | grep "^backup" | tail -1'
+   ```
 
 - **Cut off, or a build that failed:** run it again. It finishes what was left; until then `--check` lists it as `not done yet`.
 - **`BUSY`:** an earlier run is still working, for example after the connection dropped during a build. Wait a few minutes, then run it again.

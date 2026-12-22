@@ -4,12 +4,17 @@
 
 Tested on copies only; nothing of it is on the real machines. In this order. Each page has a check and a way back.
 
+From anywhere:
+
+- [ ] GitHub: `pitwall` and `shelf` were made public on 21 December so that Claude's cloud sessions could read them. First link Claude's GitHub app, then set both back to private: open the repo on github.com, Settings > General > Danger Zone > Change visibility
+- [ ] Put the branch `overnight-2026-12-22` on GitHub (a cloud session can push once the app is linked), and merge it into `main` there, with "Create a merge commit"
+
 With the laptop on:
 
-- [ ] Bring the laptop's repo and GitHub up to date with this branch. The laptop's own unpushed commit (`13ecf52`) is in it. **Don't run `bootstrap.sh` from an older copy**
+- [ ] Get it onto the laptop: "The laptop's repo" below. **Don't run `bootstrap.sh` from an older copy**
 - [ ] Backups to the laptop: `docs/backups.md`, "Set up the laptop". First, because nothing has left pitwall since 20 December
 - [ ] Phone alerts: `docs/alerts.md`, including "Three things only you can do"
-- [ ] The agents: `docs/agents.md`, "Putting it live". Then both users put their own notes in Settings > Profile > Advanced > System Prompt
+- [ ] Your own notes, then the agents: `docs/agents.md`, "Putting it live". Then "Checks" there: one real task for each of the six. So far a stand-in played the engines
 - [ ] The Workspace as a drive: `docs/samba.md`
 - [ ] First real run of `bootstrap.sh`: `docs/deployment.md`, "Redeploy / update". So far only `--check` ran on pitwall, and files were installed by hand
 
@@ -17,10 +22,27 @@ When MEDIASERVER is back:
 
 - [ ] Season pack limit: `docs/inventory.md`, "Season pack limit". Look at Seerr's "Anime Quality Profile" at the same time
 - [ ] Its alerts to Pitwall instead of the phone, and the shutdown note: `docs/alerts.md`
+- [ ] Try the alerts for real. Shut MEDIASERVER down from Windows for 20 minutes: no message (the shutdown note was never tried on Windows). Then, sitting at it, disconnect Tailscale for 20 minutes and connect it again: one "MEDIASERVER is down", and one "MEDIASERVER is back" about 15 minutes after it returns. Not while someone is watching something
 
 When WORKSTATION is back:
 
 - [ ] Ask Fettle · Redline something. It uses the second name Strata lists for the same engine, which was never tried live. Then run `scripts/owui_config.py` once, so that Isanne may use it too
+
+### The laptop's repo
+
+The laptop has a commit of its own (`13ecf52`) that was never pushed. All of it is in the branch, so where the two differ,
+GitHub's side wins. In Git Bash, one line at a time:
+
+```bash
+cd ~/pitwall
+git status                                         # must say: On branch main, and nothing to commit. If not, stop here
+git pull --no-rebase --no-edit -X theirs origin main
+ls deploy/laptop/pull_backup.py                    # must exist. If not, the branch isn't in main yet
+git diff origin/main                               # must print nothing
+git push
+```
+
+The first contact with GitHub may open a sign-in page in the browser: that is because the repo is private.
 
 ## Phase 1 — foundation (done)
 
