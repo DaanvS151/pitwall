@@ -43,6 +43,7 @@ pack limit are ready in this repo but not installed yet: [docs/todo.md](docs/tod
 | [docs/deployment.md](docs/deployment.md) | How Pitwall is deployed and configured: engines, abilities, settings |
 | [docs/rebuild.md](docs/rebuild.md) | Rebuilding the pitwall VM from scratch |
 | [docs/backups.md](docs/backups.md) | Backups, encryption keys, restore steps |
+| [docs/samba.md](docs/samba.md) | The Workspace as a drive on the laptop: installing, testing, undoing it |
 | [docs/alerts.md](docs/alerts.md) | Phone alerts: what you get, quiet time, installing them |
 | [docs/health-agent.md](docs/health-agent.md) | The daily AI health check |
 | [docs/shakedown.md](docs/shakedown.md) | Shakedown: the media-server tool (tools, safety, operating it) |
@@ -57,7 +58,7 @@ pack limit are ready in this repo but not installed yet: [docs/todo.md](docs/tod
 
 | Folder | What |
 | --- | --- |
-| `deploy/pitwall/` | The pitwall VM: Docker Compose (Open WebUI, Workspace, search and image routers), Workspace image (officekit, OCR, skills), health checks and agent, backup, Workspace firewall, branding build |
+| `deploy/pitwall/` | The pitwall VM: Docker Compose (Open WebUI, Workspace, search and image routers), Workspace image (officekit, OCR, skills), health checks and agent, backup, Workspace firewall, the laptop's drive (Samba), branding build |
 | `deploy/mediaserver/` | MEDIASERVER's Pitwall tasks: backup pull, shutdown note, crash and GPU alerts. Season pack limit for Sonarr |
 | `deploy/laptop/` | DAAN_CANVAS: fetches the backups |
 | `deploy/workstation/` | WORKSTATION: Strata launch and config, engine switch, benchmarks |

@@ -11,6 +11,7 @@
 | Search router | pitwall, compose `search-router` | `http://search-router:8091` for Open WebUI; Exa until $9.90 a month, then Keenable |
 | Image router | pitwall, compose `image-router` | `http://image-router:8092` for Open WebUI (Muse Image 2 via OpenRouter) |
 | Dashboard | pitwall, systemd `pitwall-dash` | <https://pitwall.tailbd2723.ts.net:8443> (Tailscale Serve → 127.0.0.1:8090) |
+| The laptop's drive (prepared 2026-12-22) | pitwall, systemd `smbd` | `\\pitwall.tailbd2723.ts.net\pitwall`, port 445, DAAN_CANVAS only (`docs/samba.md`) |
 | Health agent | pitwall, `pitwall-health-agent.timer` (09:00 SAST) | `docs/health-agent.md` |
 | Shakedown | MEDIASERVER | <https://mediaserver.tailbd2723.ts.net:8765/mcp> (`docs/shakedown.md`) |
 
